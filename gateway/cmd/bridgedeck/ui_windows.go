@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"bridgedeck/gateway/internal/gateway"
@@ -45,6 +46,10 @@ var (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == namesCommand {
+		serveNames(os.Args[2:])
+		return
+	}
 	o := parseOptions()
 	log.SetFlags(0)
 	lines := &journal{}
@@ -115,6 +120,8 @@ type window struct {
 	model                       *macModel
 	exiting, explained          bool
 	last                        snapshot
+	names                       *pcNames
+	installed                   atomic.Pointer[map[string]string] // VPN programs
 
 	code                         *walk.MainWindow
 	codeText, codeMac, codeError *walk.Label
@@ -150,6 +157,8 @@ func run(o options, lines *journal, show windows.Handle) error {
 			app.Synchronize(w.open)
 		}
 	}()
+	w.names = &pcNames{hosts: w.b.gw.Hosts}
+	go w.names.run()
 	go w.watch()
 	app.Run()
 	return nil
@@ -286,7 +295,7 @@ func (w *window) createPlain() error {
 							}},
 						},
 					},
-					Label{AssignTo: &w.vpn, Text: "FortiClient", Font: w.bold},
+					Label{AssignTo: &w.vpn, Text: "VPN", Font: w.bold},
 					Label{AssignTo: &w.vpnDetail, TextColor: gray},
 					TextEdit{AssignTo: &w.networks, ReadOnly: true, VScroll: true, MinSize: Size{Height: 48}, MaxSize: Size{Height: 48}},
 					VSpacer{Size: 4},
@@ -405,7 +414,10 @@ func (w *window) revoke(key keys.Key) {
 // snapshot is what the window shows. It is compared to redraw only changes.
 type snapshot struct {
 	nets           []string
-	domain         string
+	domain, client string
+	vpns           []vpnRow
+	hosts          []hostRow
+	namesMissing   bool
 	icon           int
 	title          string
 	vpn, vpnDetail string
@@ -417,12 +429,24 @@ type snapshot struct {
 }
 
 func (s snapshot) key() string {
-	return fmt.Sprint(s.icon, s.title, s.vpn, s.vpnDetail, s.networks, s.firewall, s.macs)
+	return fmt.Sprint(s.icon, s.title, s.vpn, s.vpnDetail, s.networks, s.firewall, s.macs, s.vpns, s.hosts, s.namesMissing)
 }
 
 func (w *window) take() snapshot {
 	v, online := w.b.gw.VPN(), w.b.gw.Connected()
 	s := snapshot{firewall: w.b.firewall.Load(), vpnOK: v.Connected && len(v.Networks) > 0}
+	on := w.b.gw.VPNs()
+	if w.names != nil {
+		s.namesMissing = w.names.missing.Load()
+	}
+	s.hosts = hostRows(w.b.gw.HostLists(), v)
+	s.client = v.Client
+	if v.SavedName != "" {
+		s.client = v.SavedName
+	}
+	if m := w.installed.Load(); m != nil {
+		s.vpns = vpnRows(*m, on, w.b.gw.Saved(), v.ID)
+	}
 	connected := 0
 	for _, p := range w.b.gw.Peers() {
 		r := macRow{key: p.Key, name: p.Name, online: online[p.Key], added: p.Added.Local().Format("02/01/2006")}
@@ -436,14 +460,16 @@ func (w *window) take() snapshot {
 	s.networks = strings.Join(s.nets, ",  ")
 	switch {
 	case s.vpnOK:
-		s.vpn, s.vpnDetail = "FortiClient connesso", fmt.Sprintf("%d reti del cliente", len(v.Networks))
+		s.vpn, s.vpnDetail = v.Client+" connesso", fmt.Sprintf("%d reti del cliente", len(v.Networks))
 		if v.Domain != "" {
 			s.vpnDetail += ", dominio " + v.Domain
 		}
 	case v.Connected:
-		s.vpn, s.vpnDetail = "FortiClient connesso, ma non utilizzabile", "Manda tutto il traffico al cliente (full tunnel): non è ancora supportato."
+		s.vpn, s.vpnDetail = v.Client+" connesso, ma non utilizzabile", "Manda tutto il traffico al cliente senza dire quali reti ha: non è ancora supportato."
+	case len(on) > 0:
+		s.vpn, s.vpnDetail = "Scegli quale VPN usare", "Usane una sola alla volta, così i clienti non si mescolano."
 	default:
-		s.vpn, s.vpnDetail = "FortiClient non è connesso", "Connettilo per raggiungere il cliente."
+		s.vpn, s.vpnDetail = "Nessuna VPN connessa", "Connettila per raggiungere il cliente: BridgeDeck se ne accorge da solo."
 	}
 	stopped := false
 	select {
@@ -480,7 +506,11 @@ func texts(nets []netip.Prefix) (out []string) {
 }
 
 func (w *window) watch() {
-	for {
+	for i := 0; ; i++ {
+		if i%30 == 0 { // a program may have been installed
+			m := installedVPNs()
+			w.installed.Store(&m)
+		}
 		s := w.take() // away from the window's thread
 		w.app.Synchronize(func() { w.refresh(s) })
 		time.Sleep(time.Second)

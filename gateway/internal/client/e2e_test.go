@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -87,19 +88,20 @@ func newWorld(t *testing.T) *world {
 	t.Cleanup(web.Close)
 	dns := fakeDNS(t)
 
-	v := gateway.VPN{Connected: true, Domain: "cliente.local",
+	v := gateway.VPN{ID: "test", Connected: true, Domain: "cliente.local",
 		Networks: []netip.Prefix{netip.MustParsePrefix("192.168.0.0/24"), netip.MustParsePrefix("192.168.1.0/24")},
 		DNS:      []netip.Addr{netip.MustParseAddr("192.168.0.231")},
-		HostIPs:  []netip.Addr{netip.MustParseAddr("192.168.1.15")}}
+	}
+	host := []netip.Addr{netip.MustParseAddr("192.168.1.15")}
 	ctx, cancel := context.WithCancel(context.Background())
 	var err error
 	w.gw, err = gateway.New(gateway.Options{Name: "PC", RelayURL: w.url, Token: token, Path: filepath.Join(t.TempDir(), "gw.json"),
 		State: gateway.State{PrivateKey: w.key}, Log: w.log,
-		Detector: func() (gateway.VPN, error) {
+		Detector: func() (gateway.Scan, error) {
 			if w.vpnUp.Load() {
-				return v, nil
+				return gateway.Scan{VPNs: []gateway.VPN{v}, HostIPs: host}, nil
 			}
-			return gateway.VPN{}, nil
+			return gateway.Scan{HostIPs: host}, nil
 		},
 		Dial: func(ctx context.Context, network string, _ netip.Addr, dst netip.AddrPort) (net.Conn, error) {
 			w.dialed.Store(network+" "+dst.String(), true)
@@ -384,4 +386,24 @@ func mustURL(s string) *url.URL {
 		panic(err)
 	}
 	return u
+}
+
+// Names saved on the PC work on a Mac without touching its hosts file.
+func TestSavedNames(t *testing.T) {
+	w := newWorld(t)
+	c, h := w.connect(t, w.pair(t, "Mac 1"))
+	if err := w.gw.SaveHosts("", "Cliente", "192.168.1.50 portale.esempio.it intranet"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := c.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := AskNames(c.State().Names); !slices.Equal(n, []string{"portale.esempio.it", gateway.LocalSuffix}) {
+		t.Error(n)
+	}
+	for _, url := range []string{"http://portale.esempio.it/", "http://intranet/", "http://gestionale.cliente.local/"} {
+		if b, err := get(h, url); err != nil || !bytes.Equal(b, w.big) {
+			t.Errorf("%s: %d bytes, %v", url, len(b), err)
+		}
+	}
 }

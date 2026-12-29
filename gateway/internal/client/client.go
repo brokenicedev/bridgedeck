@@ -33,6 +33,8 @@ type State struct {
 	GatewayIP  netip.Addr     `json:"gateway_ip"`
 	Networks   []netip.Prefix `json:"networks"` // last known customer networks
 	Domain     string         `json:"domain"`
+	Names      []string       `json:"names,omitempty"` // host names turned on at the PC
+	Address    string         `json:"address"`         // where the PC answered last, for when announcements do not arrive
 }
 
 // exchange sends one pairing message to the gateway and returns its answer.
@@ -178,9 +180,13 @@ func (c *Client) Refresh(ctx context.Context) (gateway.Status, State, error) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if ip, ok := urlIP(c.link.URL()); ok && ip.Is4() {
+		c.st.Address = ip.String()
+	}
 	if len(s.VPN.Networks) > 0 {
 		c.st.Networks, c.st.Domain = s.VPN.Networks, s.VPN.Domain
 	}
+	c.st.Names = s.Names
 	return s, c.st, nil
 }
 
@@ -205,10 +211,11 @@ func (c *Client) Dial(ctx context.Context, host string, port uint16) (net.Conn, 
 		}
 	} else {
 		name := strings.TrimSuffix(host, ".")
-		if !strings.Contains(name, ".") && st.Domain != "" && name != "localhost" {
+		saved := slices.Contains(st.Names, strings.ToLower(name))
+		if !saved && !strings.Contains(name, ".") && st.Domain != "" && name != "localhost" {
 			name += "." + st.Domain
 		}
-		internal := st.Domain != "" && strings.HasSuffix(strings.ToLower(name), "."+strings.ToLower(st.Domain))
+		internal := saved || st.Domain != "" && strings.HasSuffix(strings.ToLower(name), "."+strings.ToLower(st.Domain))
 		rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		addrs, err := c.net.LookupContextHost(rctx, name)
 		cancel()

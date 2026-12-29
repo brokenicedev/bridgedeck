@@ -162,12 +162,20 @@ func (p *page) show(name string, s snapshot) {
 		macs = append(macs, pageMac{r.key.Hex(), r.name, r.added, r.online})
 	}
 	detail := s.domain
+	label := s.client
+	if label == "" {
+		label = "VPN"
+	}
 	if !s.vpnOK {
-		detail = "Da connettere"
+		detail = s.vpn
+	}
+	vpns := s.vpns
+	if vpns == nil {
+		vpns = []vpnRow{}
 	}
 	p.call("update", map[string]any{
 		"name": name, "title": s.title, "level": map[int]string{iconOK: "ok", iconWarning: "warning", iconError: "error"}[s.icon],
-		"vpnOK": s.vpnOK, "vpnDetail": detail, "networks": s.nets, "macs": macs, "firewall": s.firewall, "autostart": autostartEnabled(),
+		"vpnOK": s.vpnOK, "vpnDetail": detail, "vpnLabel": label, "vpns": vpns, "hosts": s.hosts, "namesMissing": s.namesMissing, "networks": s.nets, "macs": macs, "firewall": s.firewall, "autostart": autostartEnabled(),
 	})
 }
 
@@ -210,6 +218,59 @@ func (w *window) pageMessage(p *page, text, marker string) {
 		p.note("disegnata " + m.Arg)
 	case "firewall":
 		w.allowFirewall()
+	case "vpn-open":
+		if list := w.installed.Load(); list != nil && (*list)[m.Arg] != "" {
+			if err := openVPN((*list)[m.Arg]); err != nil {
+				log.Print("Non riesco ad aprire la VPN: ", err)
+			}
+		}
+	case "vpn-save", "hosts-save":
+		var v struct{ ID, Saved, Name, Text string }
+		if json.Unmarshal([]byte(m.Arg), &v) != nil {
+			return
+		}
+		var err error
+		if m.Do == "vpn-save" {
+			err = w.b.gw.SaveVPN(v.ID, v.Saved, v.Name)
+		} else {
+			err = w.b.gw.SaveHosts(v.ID, v.Name, v.Text)
+		}
+		problem := ""
+		if err != nil {
+			problem = err.Error()
+		}
+		p.call("editDone", problem)
+		w.refresh(w.take())
+	case "hosts-on", "hosts-off":
+		if err := w.b.gw.UseHosts(m.Arg, m.Do == "hosts-on"); err != nil {
+			p.show(w.b.name, w.take()) // the switch goes back
+			message(err.Error())
+			return
+		}
+		w.refresh(w.take())
+	case "names-retry":
+		w.names.retry.Store(true)
+	case "hosts-delete":
+		if err := w.b.gw.DeleteHosts(m.Arg); err != nil {
+			log.Print("Non riesco a eliminare i nomi: ", err)
+		}
+		w.refresh(w.take())
+	case "vpn-delete":
+		if err := w.b.gw.DeleteVPN(m.Arg); err != nil {
+			log.Print("Non riesco a eliminare la VPN salvata: ", err)
+		}
+		w.refresh(w.take())
+	case "hosts-import":
+		b, err := os.ReadFile(hostsPath())
+		if err != nil {
+			log.Print("Non riesco a leggere il file hosts: ", err)
+		}
+		p.call("importHosts", gateway.ImportHosts(string(withoutBlock(b))))
+	case "vpn-use":
+		if err := w.b.gw.UseVPN(m.Arg); err != nil {
+			log.Print("Non riesco a cambiare VPN: ", err)
+		}
+		w.refresh(w.take())
 	case "autostart":
 		if err := setAutostart(m.Arg == "on"); err != nil {
 			log.Print("Non riesco a cambiare l'avvio automatico: ", err)

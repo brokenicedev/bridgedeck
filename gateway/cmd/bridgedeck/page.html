@@ -62,6 +62,12 @@ footer{display:flex;align-items:center;justify-content:space-between;margin-top:
 .code span{width:39px;height:52px;border-radius:10px;display:grid;place-items:center;background:var(--glow1);color:var(--accent)}
 .code em{color:var(--dim);font-style:normal;width:12px}
 .wrong{color:var(--err)!important;font-weight:600}
+.sheet.wide{width:min(560px,calc(100% - 40px));text-align:left}.sheet label{display:block;font-weight:600;margin:16px 0 6px}
+.sheet input,.sheet textarea{width:100%;font:inherit;color:var(--text);background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:8px 11px;outline:none;user-select:text;cursor:text}
+.sheet textarea{height:150px;resize:none;font:13px/1.5 Consolas,"Cascadia Mono",Menlo,monospace;white-space:pre;overflow:auto}
+.sheet input:focus,.sheet textarea:focus{border-color:var(--accent)}
+.bar0{display:flex;align-items:center}.bar0 button{font-size:13px;padding:3px 12px}
+.bar{display:flex;align-items:center;gap:10px;margin-top:10px}
 .actions{display:flex;gap:10px;justify-content:center;margin-top:20px}.actions button{min-width:110px;padding:8px 16px}
 [hidden]{display:none!important}
 @media (max-width:560px){.tiles{grid-template-columns:1fr}}
@@ -70,16 +76,25 @@ footer{display:flex;align-items:center;justify-content:space-between;margin-top:
 <header><img alt="" src="{{LOGO}}"><div class="grow"><h1>BridgeDeck</h1><div class="status" id="status" role="status"><span class="dot"></span><span id="title">Avvio…</span></div></div></header>
 <div class="notice" id="firewall" hidden><span class="grow">Windows potrebbe impedire ai Mac di trovare questo PC.</span><button data-do="firewall">Consenti</button></div>
 <div class="tiles">
-<div class="card tile"><div class="ico" id="vpnIcon"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.3-2.9 7.6-7 9.5-4.1-1.9-7-5.2-7-9.5V6z"/><path d="M9 12l2.2 2.2L15.200 10"/></svg></div><div><div class="value" id="vpnValue">—</div><div class="label">FortiClient</div><div class="sub" id="vpnDetail"></div></div></div>
+<div class="card tile"><div class="ico" id="vpnIcon"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.3-2.9 7.6-7 9.5-4.1-1.9-7-5.2-7-9.5V6z"/><path d="M9 12l2.2 2.2L15.200 10"/></svg></div><div><div class="value" id="vpnValue">—</div><div class="label" id="vpnLabel">VPN</div><div class="sub" id="vpnDetail"></div></div></div>
 <div class="card tile"><div class="ico" id="macIcon"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19.500h20"/></svg></div><div><div class="value" id="macValue">0</div><div class="label">Mac collegati</div><div class="sub" id="macDetail"></div></div></div>
-<div class="card tile"><div class="ico accent"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.500 2.500 3.800 5.600 3.800 9S14.500 18.500 12 21c-2.500-2.500-3.800-5.600-3.800-9S9.500 5.500 12 3z"/></svg></div><div><div class="value" id="netValue">0</div><div class="label">Reti</div><div class="sub">Lette da FortiClient</div></div></div>
+<div class="card tile"><div class="ico accent"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.500 2.500 3.800 5.600 3.800 9S14.500 18.500 12 21c-2.500-2.500-3.800-5.600-3.800-9S9.500 5.500 12 3z"/></svg></div><div><div class="value" id="netValue">0</div><div class="label">Reti</div><div class="sub">Lette dalla VPN</div></div></div>
 </div>
+<section><h2>VPN su questo PC</h2><div class="card" id="vpns"></div></section>
+<section><h2 class="bar0">Nomi dei server<span class="grow"></span><button id="hostsNew">Nuovo</button></h2><div class="notice" id="namesMissing" style="margin-bottom:8px" hidden><span class="grow">Sui Mac questi nomi funzionano, su questo PC no: serve il permesso di Windows.</span><button data-do="names-retry">Consenti</button></div><div class="card" id="hosts"></div></section>
 <section><h2>Mac associati</h2><div class="card" id="macs"></div></section>
 <section id="netSection"><h2>Reti del cliente</h2><div class="card nets" id="nets"></div></section>
 <details class="card" id="logBox"><summary><svg viewBox="0 0 12 12"><path d="M4 2l4 4-4 4"/></svg>Registro<span id="last" class="sub grow"></span></summary><div id="log" tabindex="0"></div><div class="logbar"><button data-do="copy">Copia registro</button></div></details>
 <footer><label class="switch"><input type="checkbox" id="autostart"><i></i>Avvia con Windows</label><button class="red" id="quit">Spegni il ponte</button></footer>
 </main>
 <div class="veil" id="codeVeil" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="codeMac"><div class="ico accent"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19.500h20"/></svg></div><h3 id="codeMac"></h3><p>Se sei tu, scrivi questo codice sul Mac.</p><div class="code" id="code"></div><p id="codeNote"></p><div class="actions"><button id="codeClose">Chiudi</button></div></div></div>
+<div id="editIcon" hidden><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 7.500h.01M8 16.500h.01"/></svg></div>
+<div class="veil" id="editVeil" hidden><div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="editTitle"><h3 id="editTitle"></h3><p id="editHelp"></p>
+<label for="editName">Nome</label><input id="editName" maxlength="60" autocomplete="off" spellcheck="false">
+<div id="editList"><label for="editHosts">Righe, come nel file hosts</label><textarea id="editHosts" spellcheck="false" placeholder="192.168.10.5   gestionale.cliente.it&#10;192.168.10.6   intranet"></textarea></div>
+<p class="wrong" id="editError" role="alert"></p>
+<div class="bar"><button id="editImport">Copia dal file hosts di questo PC</button><span class="grow"></span><button class="red" id="editDelete">Elimina</button></div>
+<div class="actions"><button id="editNo">Annulla</button><button class="main" id="editYes">Salva</button></div></div></div>
 <div class="veil" id="askVeil" hidden><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="askTitle"><h3 id="askTitle"></h3><p id="askText"></p><div class="actions"><button id="askNo">Annulla</button><button class="red" id="askYes"></button></div></div></div>
 <script>
 "use strict";
@@ -92,6 +107,11 @@ function update(s){
   $("firewall").hidden=s.firewall;
   $("vpnIcon").className="ico "+(s.vpnOK?"ok":"warning");$("vpnValue").textContent=s.vpnOK?"OK":"No";
   $("vpnDetail").textContent=$("vpnDetail").title=s.vpnDetail;
+  $("vpnLabel").textContent=s.vpnLabel;
+  const vpns=s.vpns||[],busy=vpns.some(v=>v.inUse);
+  $("vpns").replaceChildren(...(vpns.length?vpns.map(v=>vpnRow(v,busy)):[el("div","empty","Nessun client VPN trovato su questo PC.")]));
+  $("namesMissing").hidden=!s.namesMissing;
+  const hosts=s.hosts||[];$("hosts").replaceChildren(...(hosts.length?hosts.map(hostRow):[noHosts()]));
   const macs=s.macs||[],on=macs.filter(m=>m.online).length;
   $("macIcon").className="ico"+(on?" ok":"");$("macValue").textContent=on;
   $("macDetail").textContent=macs.length===1?"1 associato":macs.length+" associati";
@@ -100,6 +120,27 @@ function update(s){
   $("autostart").checked=s.autostart;
   $("macs").replaceChildren(...(macs.length?macs.map(row):[empty()]));
 }
+function vpnRow(v,busy){
+  const r=el("div","row"),i=el("div","ico"+(v.inUse?" ok":"")),t=el("div","grow"),d=el("div","sub",v.detail);
+  i.append($("vpnIcon").firstElementChild.cloneNode(true));d.title=v.detail;
+  t.append(el("div","name",v.name),d);r.append(i,t);
+  if(v.inUse)r.append(el("span","pill ok","In uso"));
+  else if(v.connected){
+    const u=el("button",busy?"":"main","Usa questa"),go=()=>send("vpn-use",v.id);
+    u.onclick=()=>busy&&state.macs.some(m=>m.online)?ask("Passare a “"+v.name+"”?","Le connessioni aperte dai Mac verso il cliente di adesso si chiudono.","Passa",go):go();
+    r.append(u);
+  }
+  if(v.connected||v.saved){const b=el("button","",v.saved?"Modifica":"Salva");b.onclick=()=>edit("vpn",v);r.append(b)}
+  if(v.canOpen){const b=el("button",v.connected?"":"main","Apri");b.onclick=()=>send("vpn-open",v.client);r.append(b)}
+  return r;
+}
+function hostRow(h){
+  const r=el("div","row"),i=el("div","ico"+(h.on?" accent":"")),t=el("div","grow"),d=el("div","sub",h.detail),l=el("label","switch"),c=el("input"),b=el("button","","Modifica");
+  i.append(document.querySelector("#editIcon").firstElementChild.cloneNode(true));d.title=h.detail;t.append(el("div","name",h.name),d);
+  c.type="checkbox";c.checked=h.on;c.setAttribute("aria-label","Usa i nomi di "+h.name);c.onchange=()=>send(c.checked?"hosts-on":"hosts-off",h.id);
+  l.style.position="relative";l.append(c,el("i"));b.onclick=()=>edit("hosts",h);r.append(i,t,l,b);return r;
+}
+function noHosts(){const e=el("div","empty");e.append(el("b","","Nessun elenco"),"Premi Nuovo e scrivi i nomi che metteresti nel file hosts: valgono per i Mac e per questo PC.");return e}
 function row(m){
   const r=el("div","row"),i=el("div","ico"+(m.online?" ok":"")),t=el("div","grow"),b=el("button","","Scollega");
   i.append($("macIcon").firstElementChild.cloneNode(true));
@@ -124,6 +165,26 @@ function showCode(c){
     $("codeNote").className=c.message?"wrong":"";$("codeNote").textContent=c.message||"Vale ancora "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
   note();timer=setInterval(note,1000);$("codeClose").focus();
 }
+let editing,kind;
+function edit(what,v){
+  kind=what;editing=v;const old=what==="vpn"?v.saved:v.id,vpn=what==="vpn";
+  $("editTitle").textContent=old?"Modifica "+v.name:vpn?"Salva questa VPN":"Nuovo elenco di nomi";
+  $("editHelp").textContent=vpn?"BridgeDeck la riconosce da solo quando ti colleghi.":"Vale per i Mac collegati e per questo PC, con qualunque VPN. Lo accendi e lo spegni dall'elenco.";
+  $("editName").value=old?v.name:"";$("editHosts").value=v.text||"";$("editList").hidden=$("editImport").hidden=vpn;
+  $("editError").textContent="";$("editDelete").hidden=!old;$("editVeil").hidden=false;$("editName").focus();
+}
+$("hostsNew").onclick=()=>edit("hosts",{id:"",name:""});
+function editDone(problem){$("editError").textContent=problem;if(!problem)$("editVeil").hidden=true}
+function importHosts(text){
+  const t=$("editHosts"),have=new Set(t.value.split("\n").map(x=>x.trim())),add=text.split("\n").filter(x=>x&&!have.has(x));
+  if(add.length)t.value=(t.value.trim()?t.value.trimEnd()+"\n":"")+add.join("\n");
+  $("editError").textContent=add.length?"":"Nessun nome nuovo nel file hosts di questo PC.";
+}
+$("editYes").onclick=()=>send(kind+"-save",JSON.stringify({id:editing.id,saved:editing.saved||"",name:$("editName").value,text:$("editHosts").value}));
+$("editName").onkeydown=e=>{if(e.key==="Enter")$("editYes").click()};
+$("editNo").onclick=()=>$("editVeil").hidden=true;
+$("editImport").onclick=()=>send("hosts-import");
+$("editDelete").onclick=()=>{$("editVeil").hidden=true;ask("Eliminare “"+editing.name+"”?",kind==="vpn"?"Si cancella solo il nome. La VPN nel suo programma resta.":"I Mac non useranno più questi nomi.","Elimina",()=>send(kind+"-delete",kind==="vpn"?editing.saved:editing.id))};
 function ask(title,text,action,then){$("askTitle").textContent=title;$("askText").textContent=text;$("askYes").textContent=action;yes=then;$("askVeil").hidden=false;$("askNo").focus()}
 $("askNo").onclick=()=>$("askVeil").hidden=true;
 $("askYes").onclick=()=>{$("askVeil").hidden=true;yes()};
@@ -134,7 +195,7 @@ $("logBox").ontoggle=()=>{$("log").scrollTop=$("log").scrollHeight;if($("logBox"
 document.querySelectorAll("[data-do]").forEach(b=>b.onclick=()=>{send(b.dataset.do);if(b.dataset.do==="copy"){b.textContent="Copiato";setTimeout(()=>b.textContent="Copia registro",1500)}});
 // Focus rings only for who moves with the keyboard: Windows focuses the page by itself.
 document.addEventListener("pointerdown",()=>document.body.classList.remove("keys"));
-document.addEventListener("keydown",e=>{if(e.key==="Tab")document.body.classList.add("keys");if(e.key==="Escape"){$("askVeil").hidden=true;showCode(null)}});
+document.addEventListener("keydown",e=>{if(e.key==="Tab")document.body.classList.add("keys");if(e.key==="Escape"){$("editVeil").hidden=true;$("askVeil").hidden=true;showCode(null)}});
 send("ready");
 requestAnimationFrame(()=>requestAnimationFrame(()=>send("painted",innerWidth+"x"+innerHeight+" @"+devicePixelRatio)));
 </script></body></html>

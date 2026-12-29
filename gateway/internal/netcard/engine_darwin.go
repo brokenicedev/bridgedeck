@@ -162,8 +162,32 @@ func (c *Card) Close() {
 	c.cancel()
 }
 
-// LocalNets lists the IPv4 networks this Mac is directly connected to.
-func LocalNets(except string) (out []netip.Prefix) {
+// OtherRoutes lists the networks this Mac already reaches without the interface
+// except: its own local networks and those of other VPNs.
+func OtherRoutes(except string) []netip.Prefix {
+	out := localNets(except)
+	own := -1
+	if i, err := net.InterfaceByName(except); err == nil {
+		own = i.Index
+	}
+	for _, r := range routeTable() {
+		if r.Index == own || r.Flags&(unix.RTF_HOST|unix.RTF_IFSCOPE|unix.RTF_WASCLONED) != 0 || len(r.Addrs) < 3 {
+			continue
+		}
+		dst, ok1 := r.Addrs[0].(*route.Inet4Addr)
+		mask, ok2 := r.Addrs[2].(*route.Inet4Addr)
+		if !ok1 || !ok2 {
+			continue
+		}
+		bits, size := net.IPMask(mask.IP[:]).Size()
+		if p := netip.PrefixFrom(netip.AddrFrom4(dst.IP), bits); size == 32 && bits > 0 && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func localNets(except string) (out []netip.Prefix) {
 	all, _ := net.Interfaces()
 	for _, i := range all {
 		if i.Name == except || i.Flags&net.FlagUp == 0 || i.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 {
@@ -195,17 +219,8 @@ func Infrastructure() []netip.Addr {
 
 // routers returns every default router.
 func routers() (out []netip.Addr) {
-	rib, err := route.FetchRIB(unix.AF_INET, route.RIBTypeRoute, 0)
-	if err != nil {
-		return
-	}
-	msgs, err := route.ParseRIB(route.RIBTypeRoute, rib)
-	if err != nil {
-		return
-	}
-	for _, m := range msgs {
-		r, ok := m.(*route.RouteMessage)
-		if !ok || r.Flags&unix.RTF_UP == 0 || r.Flags&unix.RTF_GATEWAY == 0 || len(r.Addrs) < 2 {
+	for _, r := range routeTable() {
+		if r.Flags&unix.RTF_GATEWAY == 0 || len(r.Addrs) < 2 {
 			continue
 		}
 		dst, ok1 := r.Addrs[0].(*route.Inet4Addr)
@@ -215,6 +230,21 @@ func routers() (out []netip.Addr) {
 		}
 		if ip := netip.AddrFrom4(gw.IP); !slices.Contains(out, ip) {
 			out = append(out, ip)
+		}
+	}
+	return
+}
+
+// routeTable returns the active IPv4 routes.
+func routeTable() (out []*route.RouteMessage) {
+	rib, err := route.FetchRIB(unix.AF_INET, route.RIBTypeRoute, 0)
+	if err != nil {
+		return
+	}
+	msgs, _ := route.ParseRIB(route.RIBTypeRoute, rib)
+	for _, m := range msgs {
+		if r, ok := m.(*route.RouteMessage); ok && r.Flags&unix.RTF_UP != 0 {
+			out = append(out, r)
 		}
 	}
 	return

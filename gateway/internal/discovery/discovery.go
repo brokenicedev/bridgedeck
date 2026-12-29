@@ -22,8 +22,10 @@ import (
 )
 
 const (
-	udpPort  = 47601
-	Interval = 1500 * time.Millisecond
+	udpPort     = 47601
+	DefaultPort = 47600 // where the gateway waits for the Macs
+	IDPath      = "/id" // answers with the gateway's Beacon
+	Interval    = 1500 * time.Millisecond
 )
 
 var (
@@ -36,6 +38,17 @@ type Beacon struct {
 	Name    string   `json:"name"`
 	Key     keys.Key `json:"key"`
 	Port    int      `json:"port"`
+}
+
+// Valid reports whether b is complete.
+func (b Beacon) Valid() bool {
+	return b.Version == 1 && !b.Key.IsZero() && b.Port > 0 && b.Port <= 65535
+}
+
+// URL is the meeting point at an address.
+func URL(ip netip.Addr, port int) string {
+	u := url.URL{Scheme: "ws", Host: netip.AddrPortFrom(ip, uint16(port)).String(), Path: "/relay"}
+	return u.String()
 }
 
 // Found is an announcement with the address it came from.
@@ -160,17 +173,19 @@ func Listen(ctx context.Context, found func(Found)) error {
 func parse(msg []byte, from netip.Addr) (Found, bool) {
 	var b Beacon
 	from = from.Unmap()
-	if json.Unmarshal(msg, &b) != nil || b.Version != 1 || b.Key.IsZero() || b.Port < 1 || b.Port > 65535 || !Local(from) {
+	if json.Unmarshal(msg, &b) != nil || !b.Valid() || !Local(from) {
 		return Found{}, false
 	}
-	u := url.URL{Scheme: "ws", Host: netip.AddrPortFrom(from, uint16(b.Port)).String(), Path: "/relay"}
-	return Found{Name: CleanName(b.Name, "PC"), Key: b.Key, URL: u.String(), IPv6: from.Is6()}, true
+	return Found{Name: CleanName(b.Name, "PC"), Key: b.Key, URL: URL(from, b.Port), IPv6: from.Is6()}, true
 }
 
-// Local reports whether ip belongs to a local network.
+// shared is used by some VPNs, such as Tailscale.
+var shared = netip.MustParsePrefix("100.64.0.0/10")
+
+// Local reports whether ip belongs to a local network or a VPN.
 func Local(ip netip.Addr) bool {
 	ip = ip.Unmap()
-	return ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsPrivate()
+	return shared.Contains(ip) || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsPrivate()
 }
 
 func interfaces() (out []net.Interface) {

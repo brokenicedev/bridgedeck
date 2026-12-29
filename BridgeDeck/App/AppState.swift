@@ -27,6 +27,7 @@ final class AppState {
     @ObservationIgnored private var linked = false
     private(set) var reachable = false
     private(set) var vpnUp = false
+    private(set) var vpnClient: String?
     /// The network interface is ready; nil while macOS asks for the password.
     @ObservationIgnored private var interfaceUp: Bool?
     /// Customer networks that are also networks of this Mac.
@@ -69,16 +70,16 @@ final class AppState {
     // MARK: Pairing
 
     /// Step 1: the PC shows a code. The new connection's key is saved, but it is not listed yet.
-    func askCode(_ id: String, pc: Engine.PC) async throws {
-        try await Engine.run(state: store.file(id), ["chiedi", pc.key], expecting: "asked")
+    func askCode(_ id: String, pc: Engine.PC, address: String = "") async throws {
+        try await Engine.run(state: store.file(id), options: Engine.addressOption(address), ["chiedi", pc.key], expecting: "asked")
     }
 
     /// Step 2: the code completes the pairing, then the connection starts.
-    func pair(_ id: String, pc: Engine.PC, code: String) async throws {
-        try await Engine.run(state: store.file(id), ["associa", pc.key, code], expecting: "paired")
+    func pair(_ id: String, pc: Engine.PC, address: String = "", code: String) async throws {
+        try await Engine.run(state: store.file(id), options: Engine.addressOption(address), ["associa", pc.key, code], expecting: "paired")
         connections = store.load()
         selection = id
-        connect(id)
+        connect(id, address: address)
     }
 
     /// Removes the file of a pairing that was not completed.
@@ -109,10 +110,11 @@ final class AppState {
 
     // MARK: Connection
 
-    func connect(_ id: String) {
+    /// The address is needed only once: the engine remembers where the PC answered.
+    func connect(_ id: String, address: String = "") {
         enqueue { [self] in
             await stop()
-            start(id)
+            start(id, address: address)
         }
     }
 
@@ -129,11 +131,11 @@ final class AppState {
         }
     }
 
-    private func start(_ id: String) {
+    private func start(_ id: String, address: String) {
         guard let connection = connection(id) else { return }
         notice = nil
         do {
-            let handle = try ProcessRunner.start(Engine.spec(state: store.file(id), options: Engine.interfaceOptions, arguments: ["connetti"]))
+            let handle = try ProcessRunner.start(Engine.spec(state: store.file(id), options: Engine.interfaceOptions + Engine.addressOption(address), arguments: ["connetti"]))
             self.handle = handle
             activeID = id
             status = .connecting
@@ -172,6 +174,7 @@ final class AppState {
         if unexpected { self.handle = nil }
         activeID = nil
         status = .off
+        vpnClient = nil
         (linked, reachable, vpnUp, interfaceUp, conflicts) = (false, false, false, nil, [])
         if unexpected {
             let message = Engine.explain(failure)
@@ -197,10 +200,12 @@ final class AppState {
         case "status":
             reachable = event.reachable ?? false
             vpnUp = event.vpn ?? false
+            vpnClient = event.client
             conflicts = event.conflicts ?? []
             if let id = activeID, let index = connections.firstIndex(where: { $0.id == id }) {
                 connections[index].networks = event.networks ?? []
                 connections[index].domain = event.domain ?? ""
+                connections[index].names = event.names ?? []
             }
             updateStatus()
         case "peer_gone":

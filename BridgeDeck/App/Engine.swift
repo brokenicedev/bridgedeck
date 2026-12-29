@@ -13,7 +13,11 @@ enum Engine {
         var reachable: Bool?
         var vpn: Bool?
         var domain: String?
+        /// The VPN program in use on the PC.
+        var client: String?
         var networks: [String]?
+        /// Server names saved on the PC for the VPN in use.
+        var names: [String]?
         var conflicts: [String]?
         var pcs: [PC]?
 
@@ -65,10 +69,24 @@ enum Engine {
         }
     }
 
+    /// Asks which PC is at an address, for networks where announcements do not arrive.
+    static func find(at address: String) async throws -> PC {
+        let state = URL.temporaryDirectory.appending(path: "bridgedeck-search.json")
+        guard let pc = try await run(state: state, ["trova", address], expecting: "found").pcs?.first else {
+            throw Failure(errorDescription: explain("the gateway does not answer"))
+        }
+        return pc
+    }
+
+    /// The option for an address typed by the user; empty when there is none.
+    static func addressOption(_ address: String) -> [String] {
+        address.isEmpty ? [] : ["-address", address]
+    }
+
     /// Runs a short command and returns the event that means success.
     @discardableResult
-    static func run(state: URL, _ arguments: [String], expecting name: String) async throws -> Event {
-        var spec = spec(state: state, arguments: arguments)
+    static func run(state: URL, options: [String] = [], _ arguments: [String], expecting name: String) async throws -> Event {
+        var spec = spec(state: state, options: options, arguments: arguments)
         spec.timeout = .seconds(45)
         let output = try await ProcessRunner.capture(spec)
         let events = output.stdoutText.split(separator: "\n").compactMap { Event(line: String($0)) }
@@ -86,6 +104,8 @@ enum Engine {
         case "": return tr("The connection engine stopped unexpectedly.")
         case "wrong or expired code": return tr("Wrong or expired code. Check it on the PC, or go back to get a new one.")
         case "the gateway does not answer", "gateway not found on this network": return tr("The PC does not answer. Check that bridgedeck.exe is open.")
+        case "bridgedeck.exe is too old": return tr("bridgedeck.exe on the PC must be updated.")
+        case "not a local address": return tr("This is not the address of a computer in the office. Type one like 192.168.1.15.")
         case let text where text.hasPrefix("the code has 8"): return tr("The code has 8 letters and digits, like K7QF-29XM.")
         default: return known
         }

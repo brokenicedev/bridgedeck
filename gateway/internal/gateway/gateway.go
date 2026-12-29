@@ -1,5 +1,5 @@
 // Package gateway runs on the Windows PC: it ends the Macs' WireGuard tunnels
-// and reopens their connections through FortiClient.
+// and reopens their connections through its VPN.
 package gateway
 
 import (
@@ -45,15 +45,19 @@ type Peer struct {
 
 // State is saved on disk. It contains the private key.
 type State struct {
-	PrivateKey keys.Key `json:"private_key"`
-	Adapter    string   `json:"adapter"` // text to look for in the VPN adapter description
-	Peers      []Peer   `json:"peers"`
+	PrivateKey keys.Key   `json:"private_key"`
+	Adapter    string     `json:"adapter"` // text to look for in the adapter description of an unknown VPN
+	VPN        string     `json:"vpn"`     // last one chosen, for when several are connected
+	Peers      []Peer     `json:"peers"`
+	Saved      []Saved    `json:"saved,omitempty"`
+	HostLists  []HostList `json:"host_lists,omitempty"`
 }
 
 // Status is served to paired Macs, inside the tunnel, at http://198.18.77.1/status.
 type Status struct {
-	Name string `json:"name"`
-	VPN  VPN    `json:"vpn"`
+	Name  string   `json:"name"`
+	VPN   VPN      `json:"vpn"`
+	Names []string `json:"names,omitempty"` // of the host lists that are on
 }
 
 type Options struct {
@@ -91,7 +95,11 @@ type Gateway struct {
 
 	mu      sync.RWMutex
 	state   State
-	vpn     VPN
+	vpn     VPN // in use
+	scan    Scan
+	choice  chooser
+	hosts   []Host                // names in use
+	conns   map[net.Conn]struct{} // open to the customer
 	online  bool
 	pending map[keys.Key]*pendingCode
 }
@@ -109,7 +117,8 @@ const maxPending = 5
 
 func New(o Options) (*Gateway, error) {
 	g := &Gateway{name: o.Name, path: o.Path, state: o.State, detect: o.Detector, log: o.Log,
-		dialer: o.Dial, udpSlots: make(chan struct{}, maxUDPSessions), pending: map[keys.Key]*pendingCode{}}
+		dialer: o.Dial, udpSlots: make(chan struct{}, maxUDPSessions), pending: map[keys.Key]*pendingCode{},
+		choice: chooser{preferred: o.State.VPN}, conns: map[net.Conn]struct{}{}, hosts: merge(o.State.HostLists)}
 	if g.onPair = o.OnPair; g.onPair == nil {
 		g.onPair = func(PairEvent) {}
 	}
@@ -169,7 +178,15 @@ func (g *Gateway) Run(ctx context.Context) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(Status{Name: g.name, VPN: g.VPN()})
+		v := g.VPN()
+		if v.SavedName != "" {
+			v.Client = v.SavedName
+		}
+		st := Status{Name: g.name, VPN: v}
+		for _, h := range g.Hosts() {
+			st.Names = append(st.Names, h.Name)
+		}
+		json.NewEncoder(w).Encode(st)
 	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: time.Minute}
 	go srv.Serve(l)
@@ -200,24 +217,101 @@ func (g *Gateway) linkState(up bool, err error) {
 }
 
 func (g *Gateway) refreshVPN(first bool) {
-	v, err := g.detect()
+	scan, err := g.detect()
+	if err != nil {
+		scan = Scan{} // unknown: nothing passes
+	}
 	g.mu.Lock()
-	old := g.vpn
-	g.vpn = v
+	g.applyVPN(scan, err == nil, first)
 	g.mu.Unlock()
 	if err != nil && first {
-		g.log("FortiClient: %v", err)
+		g.log("Non riesco a leggere le VPN: %v", err)
 	}
-	if !first && old.Connected == v.Connected && len(old.Networks) == len(v.Networks) {
+}
+
+// applyVPN chooses among the VPNs found. g.mu must be held.
+func (g *Gateway) applyVPN(scan Scan, ok, first bool) {
+	old, oldCount := g.vpn, len(g.scan.VPNs)
+	for i := range scan.VPNs {
+		scan.VPNs[i].name(g.state.Saved)
+	}
+	g.scan = scan
+	v := VPN{}
+	if ok { // after an error the choice stays as it was
+		if p := g.choice.pick(scan.VPNs); p != nil {
+			v = *p
+		}
+	}
+	v.HostIPs = scan.HostIPs
+	g.vpn = v
+	if old.ID != v.ID || old.LocalIP != v.LocalIP {
+		// What was open belongs to another customer, or no longer works.
+		for c := range g.conns {
+			c.Close()
+		}
+	}
+	if !first && old.ID == v.ID && slices.Equal(old.Networks, v.Networks) && (v.Connected || oldCount == len(scan.VPNs)) {
 		return
 	}
 	switch {
 	case v.Connected && len(v.Networks) == 0:
-		g.log("FortiClient è connesso, ma manda tutto il traffico al cliente (full tunnel): non è ancora supportato.")
+		g.log("%s è connesso, ma manda tutto il traffico al cliente senza dire quali reti ha: non è ancora supportato.", v.Client)
+	case v.Connected && v.Domain != "":
+		g.log("%s connesso: %d reti del cliente, dominio %s.", v.Client, len(v.Networks), v.Domain)
 	case v.Connected:
-		g.log("FortiClient connesso: %d reti del cliente, dominio %s.", len(v.Networks), v.Domain)
+		g.log("%s connesso: %d reti del cliente.", v.Client, len(v.Networks))
+	case len(scan.VPNs) > 0:
+		g.log("Nessuna VPN in uso: scegli nella finestra quale usare.")
 	default:
-		g.log("FortiClient non è connesso: connettilo per raggiungere il cliente.")
+		g.log("Nessuna VPN connessa: connettila per raggiungere il cliente.")
+	}
+}
+
+// VPNs lists the connected VPNs, in use or not.
+func (g *Gateway) VPNs() []VPN {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	return slices.Clone(g.scan.VPNs)
+}
+
+// UseVPN sends the Macs to another connected VPN, and remembers it.
+func (g *Gateway) UseVPN(id string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !slices.ContainsFunc(g.scan.VPNs, func(v VPN) bool { return v.ID == id }) {
+		return errors.New("questa VPN non è più connessa")
+	}
+	g.choice.preferred = id
+	g.choice.use(id, g.scan.VPNs)
+	g.applyVPN(g.scan, true, false)
+	g.state.VPN = id
+	return state.Save(g.path, g.state)
+}
+
+// CustomerIPs lists this PC's addresses on the customers' networks.
+func (g *Gateway) CustomerIPs() (out []netip.Addr) {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	for _, v := range g.scan.VPNs {
+		if v.LocalIP.IsValid() && (!v.Personal || v.ID == g.vpn.ID) {
+			out = append(out, v.LocalIP)
+		}
+	}
+	return
+}
+
+// track closes conn when the VPN changes. The returned function forgets it.
+func (g *Gateway) track(conn net.Conn) func() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.conns[conn] = struct{}{}
+	if from, err := netip.ParseAddrPort(conn.LocalAddr().String()); err == nil && g.vpn.LocalIP.IsValid() && from.Addr().Unmap() != g.vpn.LocalIP {
+		conn.Close() // changed while connecting
+	}
+	return func() {
+		g.mu.Lock()
+		delete(g.conns, conn)
+		g.mu.Unlock()
 	}
 }
 

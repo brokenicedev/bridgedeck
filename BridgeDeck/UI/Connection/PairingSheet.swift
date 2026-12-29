@@ -10,6 +10,9 @@ struct PairingSheet: View {
     /// Names the new connection's file: the code is valid only for the key saved there.
     @State private var id = UUID().uuidString.lowercased()
     @State private var asked = false
+    @State private var typed = ""
+    /// The typed address, when the PC was found there.
+    @State private var address = ""
     @State private var code = ""
     @State private var error: String?
     @State private var task: Task<Void, Never>?
@@ -48,14 +51,14 @@ struct PairingSheet: View {
 
     private var searchStep: some View {
         VStack(alignment: .leading, spacing: DeckMetrics.spacingL) {
-            title(tr("Pair a PC"), tr("Open bridgedeck.exe on the Windows PC, on the same network as this Mac. It appears here by itself."))
+            title(tr("Pair a PC"), tr("Open bridgedeck.exe on the Windows PC. On the same network it appears here by itself."))
             VStack(spacing: 0) {
                 ForEach(pcs) { pc in
                     HStack(spacing: DeckMetrics.spacingM) {
                         Image(systemName: "pc").font(.title2).foregroundStyle(DeckStyle.accent)
                         Text(pc.name).fontWeight(.medium).lineLimit(1)
                         Spacer()
-                        Button(tr("Pair")) { ask(pc) }
+                        Button(tr("Pair")) { ask(pc, at: "") }
                             .buttonStyle(.borderedProminent)
                             .disabled(task != nil)
                     }
@@ -70,6 +73,13 @@ struct PairingSheet: View {
                 }
             }
             .deckCard()
+            VStack(alignment: .leading, spacing: 6) {
+                AddressField(address: $typed, action: tr("Search")) { find() }
+                    .disabled(task != nil)
+                Text(tr("Only if it does not appear, for example when you reach the office by VPN."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if pcs.isEmpty, appState.localNetwork.status == .denied {
                 LocalNetworkNotice()
             } else if pcs.isEmpty, appState.localNetwork.status == .unknown {
@@ -102,18 +112,28 @@ struct PairingSheet: View {
         }
     }
 
-    private func ask(_ pc: Engine.PC) {
+    private func find() {
         run {
-            try await appState.askCode(id, pc: pc)
-            chosen = pc
-            asked = true
+            let pc = try await Engine.find(at: typed)
+            try await askCode(pc, at: typed)
         }
+    }
+
+    private func ask(_ pc: Engine.PC, at address: String) {
+        run { try await askCode(pc, at: address) }
+    }
+
+    private func askCode(_ pc: Engine.PC, at address: String) async throws {
+        try await appState.askCode(id, pc: pc, address: address)
+        self.address = address
+        chosen = pc
+        asked = true
     }
 
     private func pair() {
         guard let chosen else { return }
         run {
-            try await appState.pair(id, pc: chosen, code: code)
+            try await appState.pair(id, pc: chosen, address: address, code: code)
             dismiss()
         }
     }

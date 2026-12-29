@@ -8,6 +8,7 @@ struct Connection: Identifiable, Hashable {
     var gateway: String
     var networks: [String]
     var domain: String
+    var names: [String]
 }
 
 /// Files of the paired connections, one per customer, plus the names given by the user.
@@ -33,6 +34,7 @@ struct ConnectionStore {
         var gateway_name: String
         var networks: [String]?
         var domain: String?
+        var names: [String]?
     }
 
     func load() -> [Connection] {
@@ -43,7 +45,7 @@ struct ConnectionStore {
                   !saved.gateway_name.isEmpty else { return nil }
             let id = url.deletingPathExtension().lastPathComponent
             return Connection(id: id, name: names[id] ?? saved.gateway_name, gateway: saved.gateway_name,
-                              networks: saved.networks ?? [], domain: saved.domain ?? "")
+                              networks: saved.networks ?? [], domain: saved.domain ?? "", names: saved.names ?? [])
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }

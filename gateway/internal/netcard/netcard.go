@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"strings"
 
 	"bridgedeck/gateway/internal/client"
+	"bridgedeck/gateway/internal/gateway"
 )
 
 // Command is the hidden bridgeclient command that runs the helper.
@@ -59,6 +61,14 @@ func (r request) check() error {
 	}
 	if r.Domain != "" && !domainRE.MatchString(r.Domain) {
 		return errors.New("invalid domain")
+	}
+	if len(r.Names) > gateway.MaxHosts+1 {
+		return errors.New("too many names")
+	}
+	for _, n := range r.Names {
+		if !strings.Contains(n, ".") || !domainRE.MatchString(n) {
+			return errors.New("invalid name")
+		}
 	}
 	return nil
 }

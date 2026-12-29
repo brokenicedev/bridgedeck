@@ -45,7 +45,7 @@ func (g *Gateway) dial(network string, src netip.Addr, dst netip.AddrPort) (net.
 		}
 		target = netip.AddrPortFrom(vpn.DNS[0], dnsPort)
 	} else if !vpn.Allows(dst.Addr()) {
-		g.log("%s -> %s %s: rifiutato, non è una rete del cliente o FortiClient è disconnesso", g.peerName(src), network, dst)
+		g.log("%s -> %s %s: rifiutato, non è una rete del cliente o la VPN è disconnessa", g.peerName(src), network, dst)
 		return nil, net.ErrClosed
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), dialTimeout)
@@ -83,6 +83,7 @@ func (g *Gateway) forwardTCP(r *tcp.ForwarderRequest) {
 		return
 	}
 	defer out.Close()
+	defer g.track(out)()
 	var wq waiter.Queue
 	ep, terr := r.CreateEndpoint(&wq)
 	r.Complete(terr != nil)
@@ -131,17 +132,19 @@ func (g *Gateway) forwardUDP(r *udp.ForwarderRequest) {
 	go func() {
 		defer func() { <-g.udpSlots }()
 		defer in.Close()
-		out, err := g.dial("udp", netip.AddrFrom4(id.RemoteAddress.As4()), addrPort(id.LocalAddress, id.LocalPort))
+		src := netip.AddrFrom4(id.RemoteAddress.As4())
+		if dst := addrPort(id.LocalAddress, id.LocalPort); dst.Addr() == GatewayIP && dst.Port() == dnsPort {
+			g.serveDNS(in, src)
+			return
+		}
+		out, err := g.dial("udp", src, addrPort(id.LocalAddress, id.LocalPort))
 		if err != nil {
 			return
 		}
 		defer out.Close()
-		timeout := udpIdle
-		if id.LocalPort == dnsPort {
-			timeout = 15 * time.Second
-		}
-		go copyUDP(out, in, timeout)
-		copyUDP(in, out, timeout)
+		defer g.track(out)()
+		go copyUDP(out, in, udpIdle)
+		copyUDP(in, out, udpIdle)
 	}()
 }
 

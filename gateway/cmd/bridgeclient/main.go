@@ -12,7 +12,6 @@ import (
 	"log"
 	"net"
 	"net/netip"
-	"net/url"
 	"os"
 	"os/signal"
 	"slices"
@@ -37,6 +36,8 @@ type event struct {
 	Address   string         `json:"address,omitempty"`
 	Reachable bool           `json:"reachable,omitempty"`
 	VPN       bool           `json:"vpn,omitempty"`
+	Names     []string       `json:"names,omitempty"`
+	Client    string         `json:"client,omitempty"` // VPN program on the PC
 	Domain    string         `json:"domain,omitempty"`
 	Networks  []netip.Prefix `json:"networks,omitempty"`
 	Conflicts []netip.Prefix `json:"conflicts,omitempty"`
@@ -68,10 +69,11 @@ func emit(e event, text string) {
 func main() {
 	path := flag.String("state", state.DefaultPath("client.json"), "file di configurazione")
 	socks := flag.String("socks", "127.0.0.1:1080", "indirizzo locale del proxy SOCKS5; vuoto: nessun proxy")
+	address := flag.String("address", "", "indirizzo o nome del PC, se non compare da solo")
 	tunPrompt := flag.String("tun", "", "crea la scheda di rete per tutti i programmi; il testo spiega la richiesta della password")
 	flag.BoolVar(&jsonMode, "json", false, "eventi JSON, per l'app")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Uso:\n  bridgeclient cerca              elenca i PC sulla rete\n  bridgeclient chiedi CHIAVE      fa mostrare un codice al PC\n  bridgeclient associa CHIAVE CODICE\n  bridgeclient connetti\nOpzioni, prima del comando:")
+		fmt.Fprintln(os.Stderr, "Uso:\n  bridgeclient cerca              elenca i PC sulla rete\n  bridgeclient trova INDIRIZZO    chiede chi è il PC a quell'indirizzo\n  bridgeclient chiedi CHIAVE      fa mostrare un codice al PC\n  bridgeclient associa CHIAVE CODICE\n  bridgeclient connetti\nOpzioni, prima del comando:")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -91,9 +93,9 @@ func main() {
 
 	var st client.State
 	must(state.Load(*path, &st))
-	pcs := newFinder()
+	pcs := client.NewLocator(*address, st.Address, st.Name)
 	go func() {
-		if err := discovery.Listen(ctx, pcs.add); err != nil {
+		if err := discovery.Listen(ctx, pcs.Add); err != nil {
 			emit(event{Event: "log", Message: err.Error()}, err.Error())
 		}
 	}()
@@ -102,6 +104,10 @@ func main() {
 	switch {
 	case flag.Arg(0) == "cerca" && flag.NArg() == 1:
 		search(ctx, pcs)
+	case flag.Arg(0) == "trova" && flag.NArg() == 2:
+		b, err := client.Identify(ctx, flag.Arg(1))
+		must(err)
+		emit(event{Event: "found", PCs: []pc{{b.Name, b.Key.Hex()}}}, "  "+b.Name+"  "+b.Key.Hex())
 	case flag.Arg(0) == "chiedi" && flag.NArg() == 2:
 		gateway, err := keys.ParseHex(flag.Arg(1))
 		must(err)
@@ -109,7 +115,7 @@ func main() {
 			st.PrivateKey = keys.NewPrivate()
 			must(state.Save(*path, st)) // the code is valid only for this key
 		}
-		must(client.Ask(ctx, pcs.urls(gateway), st.PrivateKey, gateway, name))
+		must(client.Ask(ctx, pcs.URLs(gateway), st.PrivateKey, gateway, name))
 		emit(event{Event: "asked"}, "Il PC mostra il codice. Ora esegui: bridgeclient associa CHIAVE CODICE")
 	case flag.Arg(0) == "associa" && flag.NArg() == 3:
 		gateway, err := keys.ParseHex(flag.Arg(1))
@@ -117,7 +123,7 @@ func main() {
 		if st.PrivateKey.IsZero() {
 			fail("Prima esegui: bridgeclient chiedi CHIAVE")
 		}
-		next, err := client.Pair(ctx, pcs.urls(gateway), st.PrivateKey, gateway, name, flag.Arg(2))
+		next, err := client.Pair(ctx, pcs.URLs(gateway), st.PrivateKey, gateway, name, flag.Arg(2))
 		must(err)
 		must(state.Save(*path, next))
 		emit(event{Event: "paired", Gateway: next.Name}, "Associato a "+next.Name+". Ora esegui: bridgeclient connetti")
@@ -125,7 +131,7 @@ func main() {
 		if st.Gateway.IsZero() {
 			fail("Prima associa questo Mac")
 		}
-		connect(ctx, *path, *socks, *tunPrompt, st, pcs.urls(st.Gateway))
+		connect(ctx, *path, *socks, *tunPrompt, st, pcs)
 	default:
 		flag.Usage()
 		os.Exit(2)
@@ -141,70 +147,13 @@ func stopWithParent(stop func()) {
 	stop()
 }
 
-// finder remembers the gateways announced on the local network.
-type finder struct {
-	mu   sync.Mutex
-	seen map[string]sighting // by address
-}
-
-type sighting struct {
-	discovery.Found
-	at time.Time
-}
-
-func newFinder() *finder { return &finder{seen: map[string]sighting{}} }
-
-func (f *finder) add(found discovery.Found) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.seen[found.URL] = sighting{found, time.Now()}
-	for u, s := range f.seen {
-		if time.Since(s.at) > 5*discovery.Interval {
-			delete(f.seen, u)
-		}
-	}
-}
-
-func (f *finder) recent() (out []sighting) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, s := range f.seen {
-		if time.Since(s.at) <= 5*discovery.Interval {
-			out = append(out, s)
-		}
-	}
-	return
-}
-
-// urls returns the current addresses of a gateway, IPv6 first because VPNs do not redirect it.
-func (f *finder) urls(gateway keys.Key) func() []string {
-	return func() (out []string) {
-		found := f.recent()
-		slices.SortFunc(found, func(a, b sighting) int {
-			if a.IPv6 != b.IPv6 {
-				if a.IPv6 {
-					return -1
-				}
-				return 1
-			}
-			return strings.Compare(a.URL, b.URL)
-		})
-		for _, s := range found {
-			if s.Key == gateway {
-				out = append(out, s.URL)
-			}
-		}
-		return
-	}
-}
-
 // search reports the list of PCs whenever it changes.
-func search(ctx context.Context, f *finder) {
+func search(ctx context.Context, f *client.Locator) {
 	last := "-"
 	for ctx.Err() == nil {
 		pcs := []pc{}
 		text := "PC trovati:"
-		for _, s := range f.recent() {
+		for _, s := range f.Announced() {
 			p := pc{s.Name, s.Key.Hex()}
 			if !slices.Contains(pcs, p) {
 				pcs = append(pcs, p)
@@ -225,7 +174,7 @@ func search(ctx context.Context, f *finder) {
 	}
 }
 
-func connect(ctx context.Context, path, socks, tunPrompt string, st client.State, urls func() []string) {
+func connect(ctx context.Context, path, socks, tunPrompt string, st client.State, pcs *client.Locator) {
 	var l net.Listener
 	if socks != "" {
 		host, _, err := net.SplitHostPort(socks)
@@ -236,7 +185,7 @@ func connect(ctx context.Context, path, socks, tunPrompt string, st client.State
 		l, err = net.Listen("tcp", socks)
 		must(err)
 	}
-	c, err := client.New(ctx, urls, st, client.Events{
+	c, err := client.New(ctx, pcs.URLs(st.Gateway), st, client.Events{
 		Relay: func(up bool, err error) {
 			if up {
 				emit(event{Event: "relay", Connected: true}, "collegato al PC")
@@ -268,11 +217,11 @@ func connect(ctx context.Context, path, socks, tunPrompt string, st client.State
 		if ctx.Err() != nil {
 			return
 		}
-		e := event{Event: "status", Gateway: next.Name, Domain: next.Domain, Networks: next.Networks, Conflicts: client.Conflicts(next.Networks)}
+		e := event{Event: "status", Gateway: next.Name, Domain: next.Domain, Networks: next.Networks, Names: next.Names, Conflicts: client.Conflicts(next.Networks)}
 		text := "PC non raggiungibile"
 		if err == nil {
-			e.Reachable, e.VPN = true, s.VPN.Connected
-			text = fmt.Sprintf("collegato a %s, ma FortiClient è disconnesso", s.Name)
+			e.Reachable, e.VPN, e.Client = true, s.VPN.Connected, s.VPN.Client
+			text = fmt.Sprintf("collegato a %s, ma la VPN del cliente è disconnessa", s.Name)
 			if e.VPN {
 				text = fmt.Sprintf("collegato a %s, VPN attiva, %d reti", s.Name, len(e.Networks))
 			}
@@ -280,7 +229,7 @@ func connect(ctx context.Context, path, socks, tunPrompt string, st client.State
 		// Ask for the password only when there is something to reach.
 		if tunPrompt != "" && cardDone == nil && e.Reachable && len(next.Networks) > 0 {
 			cardDone = make(chan struct{})
-			go func() { defer close(cardDone); serveCard(ctx, c, tunPrompt, urls) }()
+			go func() { defer close(cardDone); serveCard(ctx, c, tunPrompt, pcs) }()
 		}
 		if key := fmt.Sprint(e); key != last {
 			emit(e, text)
@@ -305,7 +254,7 @@ func connect(ctx context.Context, path, socks, tunPrompt string, st client.State
 }
 
 // serveCard lets every program reach the customer, until ctx ends.
-func serveCard(ctx context.Context, c *client.Client, prompt string, urls func() []string) {
+func serveCard(ctx context.Context, c *client.Client, prompt string, pcs *client.Locator) {
 	off := func(err error) {
 		if ctx.Err() == nil {
 			emit(event{Event: "tun", Message: err.Error()}, "scheda di rete non attiva: "+err.Error())
@@ -320,21 +269,15 @@ func serveCard(ctx context.Context, c *client.Client, prompt string, urls func()
 	defer card.Close()
 	c.Attach(card.File)
 	defer c.Attach(nil)
-	var pcs []netip.Addr // every address of the PC seen so far
 	last := "-"
 	for ctx.Err() == nil {
-		for _, u := range urls() {
-			if p, err := url.Parse(u); err == nil {
-				if ip, err := netip.ParseAddr(p.Hostname()); err == nil && ip.Is4() && !slices.Contains(pcs, ip) {
-					pcs = append(pcs, ip)
-				}
-			}
-		}
 		st := c.State()
 		// Without the PC's address the tunnel could swallow its own connection.
-		if len(pcs) > 0 {
-			keep := append(slices.Clone(pcs), netcard.Infrastructure()...)
-			gone, err := card.Set(client.PlanRoutes(st.Networks, st.Domain, netcard.LocalNets(card.Name), keep))
+		if known := pcs.Addresses(st.Gateway); len(known) > 0 {
+			keep := append(known, netcard.Infrastructure()...)
+			plan := client.PlanRoutes(st.Networks, st.Domain, netcard.OtherRoutes(card.Name), keep)
+			plan.Names = client.AskNames(st.Names)
+			gone, err := card.Set(plan)
 			if gone {
 				off(err)
 				return

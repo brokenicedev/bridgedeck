@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"bridgedeck/gateway/internal/discovery"
 	"bridgedeck/gateway/internal/keys"
 
 	"github.com/coder/websocket"
@@ -48,6 +49,7 @@ type Link struct {
 
 	mu    sync.Mutex
 	allow []keys.Key
+	url   string
 }
 
 // CheckURL refuses unencrypted connections, except to this computer and, for Macs
@@ -61,7 +63,7 @@ func CheckURL(raw, role string) error {
 		return nil
 	}
 	ip, err := netip.ParseAddr(u.Hostname())
-	if u.Scheme == "ws" && err == nil && (ip.IsLoopback() || role == RoleClient && (ip.IsLinkLocalUnicast() || ip.IsPrivate())) {
+	if u.Scheme == "ws" && err == nil && (ip.IsLoopback() || role == RoleClient && discovery.Local(ip)) {
 		return nil
 	}
 	return errors.New("the relay address must start with wss://")
@@ -167,13 +169,17 @@ func (l *Link) session(parent context.Context) error {
 	return err
 }
 
+// URL returns the address of the last connection.
+func (l *Link) URL() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.url
+}
+
 func (l *Link) connect(ctx context.Context) (c *websocket.Conn, err error) {
 	urls := l.cfg.URLs()
 	// Announcements arrive every moment: give the first one time to come.
-	for range 16 {
-		if len(urls) > 0 || ctx.Err() != nil {
-			break
-		}
+	for start := time.Now(); len(urls) == 0 && ctx.Err() == nil && time.Since(start) < 4*time.Second; {
 		select {
 		case <-ctx.Done():
 		case <-time.After(250 * time.Millisecond):
@@ -184,6 +190,9 @@ func (l *Link) connect(ctx context.Context) (c *websocket.Conn, err error) {
 	for _, u := range urls {
 		if err = CheckURL(u, l.cfg.Role); err == nil {
 			if c, err = l.dial(ctx, u); err == nil {
+				l.mu.Lock()
+				l.url = u
+				l.mu.Unlock()
 				return c, nil
 			}
 		}

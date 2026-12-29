@@ -18,7 +18,7 @@ type system struct {
 
 	configured bool
 	networks   []netip.Prefix
-	domain     string
+	domains    string // asked to the customer's DNS, separated by spaces
 }
 
 // route adds or deletes a route into the tunnel. No other route is ever touched.
@@ -59,21 +59,21 @@ func (s *system) apply(r request) error {
 			s.networks = append(s.networks, n)
 		}
 	}
-	if r.Domain != s.domain {
-		if err := s.setDNS(r.Domain, r.Gateway); err != nil {
+	if domains := strings.TrimSpace(r.Domain + " " + strings.Join(r.Names, " ")); domains != s.domains {
+		if err := s.setDNS(domains, r.Gateway); err != nil {
 			errs = append(errs, err)
 		} else {
-			s.domain = r.Domain
+			s.domains = domains
 		}
 	}
 	return errors.Join(errs...)
 }
 
-// setDNS sends only the names of the customer domain to the customer DNS.
-func (s *system) setDNS(domain string, server netip.Addr) error {
+// setDNS sends only the names of the customer's domains to the customer's DNS.
+func (s *system) setDNS(domains string, server netip.Addr) error {
 	script := "remove " + dnsKey + "\n"
-	if domain != "" {
-		script = fmt.Sprintf("d.init\nd.add ServerAddresses * %s\nd.add SupplementalMatchDomains * %s\nset %s\n", server, domain, dnsKey)
+	if domains != "" {
+		script = fmt.Sprintf("d.init\nd.add ServerAddresses * %s\nd.add SupplementalMatchDomains * %s\nset %s\n", server, domains, dnsKey)
 	}
 	if out, err := s.run(script+"quit\n", "/usr/sbin/scutil"); err != nil {
 		return fmt.Errorf("DNS: %s %w", strings.TrimSpace(out), err)
@@ -88,5 +88,5 @@ func (s *system) undo() {
 	}
 	s.networks = nil
 	s.setDNS("", netip.Addr{})
-	s.domain = ""
+	s.domains = ""
 }

@@ -126,3 +126,27 @@ func TestPlanRoutes(t *testing.T) {
 		}
 	}
 }
+
+// An office VPN can already have the customer's network, whole and in halves.
+func TestPlanRoutesOverVPN(t *testing.T) {
+	pp := netip.MustParsePrefix
+	n, pc := pp("192.168.73.0/24"), netip.MustParseAddr("192.168.1.15")
+	vpn := []netip.Prefix{pp("0.0.0.0/1"), pp("128.0.0.0/1"), pp("192.168.1.0/24"), n, pp("192.168.73.0/25"), pp("192.168.73.128/25")}
+	r := PlanRoutes([]netip.Prefix{n}, "", vpn, []netip.Addr{pc})
+	for a := n.Addr(); n.Contains(a); a = a.Next() {
+		ours, theirs := -1, -1
+		for _, p := range r.Networks {
+			if p.Contains(a) {
+				ours = max(ours, p.Bits())
+			}
+		}
+		for _, p := range vpn {
+			if p.Contains(a) {
+				theirs = max(theirs, p.Bits())
+			}
+		}
+		if ours <= theirs {
+			t.Fatalf("%v goes to the VPN: %v", a, r.Networks)
+		}
+	}
+}

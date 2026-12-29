@@ -24,7 +24,7 @@ struct WelcomeView: View {
             }
             .multilineTextAlignment(.center)
 
-            Text(tr("BridgeDeck reaches the customer through the Windows PC connected with FortiClient."))
+            Text(tr("BridgeDeck reaches the customer through the Windows PC connected by VPN."))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .lineSpacing(4)

@@ -5,6 +5,7 @@ import SwiftUI
 struct ConnectionView: View {
     let connection: Connection
     @Environment(AppState.self) private var appState
+    @State private var address = ""
 
     private var isActive: Bool { appState.activeID == connection.id }
     private var status: ConnectionStatus { appState.status(of: connection.id) }
@@ -18,7 +19,11 @@ struct ConnectionView: View {
                 } else if let advice = status.advice {
                     NoticeBanner(tone: status == .vpnDown ? .warning : .error, message: advice)
                 }
+                if status == .pcNotFound {
+                    AddressField(address: $address, action: tr("Try")) { appState.connect(connection.id, address: address) }
+                }
                 tiles
+                names
                 networks
             }
             .padding(DeckMetrics.pagePadding)
@@ -57,7 +62,7 @@ struct ConnectionView: View {
     private var tiles: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: DeckMetrics.spacingM)], spacing: DeckMetrics.spacingM) {
             tile("pc", tr("Windows PC"), ok: appState.reachable, known: isActive && status != .connecting, caption: connection.gateway)
-            tile("lock.shield", "FortiClient", ok: appState.vpnUp, known: isActive && appState.reachable,
+            tile("lock.shield", appState.vpnClient ?? "VPN", ok: appState.vpnUp, known: isActive && appState.reachable,
                  caption: connection.domain.isEmpty ? tr("Customer VPN") : connection.domain)
             StatTile(systemImage: "network", tint: DeckStyle.accent, value: "\(connection.networks.count)", label: tr("Networks"),
                      caption: isActive ? tr("Read from the VPN") : tr("Last known"))
@@ -74,6 +79,25 @@ struct ConnectionView: View {
         let use = tr("Use these addresses directly in Safari, Chrome, the Terminal and every other program.")
         guard !appState.conflicts.isEmpty else { return use }
         return use + "\n" + tr("Orange: this Mac's local network uses the same addresses. While connected they open the customer's servers, except the router and the Windows PC.")
+    }
+
+    @ViewBuilder
+    private var names: some View {
+        if !connection.names.isEmpty {
+            DetailSection(tr("Server names"),
+                          footer: tr("Turned on at the PC. They work in every program while connected: this Mac's hosts file stays as it is.")) {
+                EmptyView()
+            } content: {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), alignment: .leading)], alignment: .leading, spacing: DeckMetrics.spacingS) {
+                    ForEach(connection.names, id: \.self) { name in
+                        Label(name, systemImage: "server.rack")
+                            .font(.callout.monospaced())
+                            .textSelection(.enabled)
+                    }
+                }
+                .detailRow()
+            }
+        }
     }
 
     @ViewBuilder

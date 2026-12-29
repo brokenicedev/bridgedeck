@@ -122,5 +122,20 @@ func TestDescriptorAndCleanup(t *testing.T) {
 }
 
 func TestThisMac(t *testing.T) {
-	t.Log(LocalNets(""), Infrastructure())
+	t.Log(OtherRoutes("utun9"), Infrastructure())
+}
+
+func TestNames(t *testing.T) {
+	var got string
+	s := &system{utun: "utun9", run: func(in string, _ ...string) (string, error) { got += in; return "", nil }}
+	r := request{IP: netip.MustParseAddr("198.18.77.2"), Gateway: netip.MustParseAddr("198.18.77.1"),
+		Routes: client.Routes{Domain: "d.local", Names: []string{"a.example.it", "bridgedeck.internal"}}}
+	if err := s.apply(r); err != nil || !strings.Contains(got, "SupplementalMatchDomains * d.local a.example.it bridgedeck.internal\n") {
+		t.Error(err, got)
+	}
+	for _, bad := range []string{"com", "a.b\nset x", "a.b c", ""} {
+		if r.Names = []string{bad}; r.check() == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
 }
