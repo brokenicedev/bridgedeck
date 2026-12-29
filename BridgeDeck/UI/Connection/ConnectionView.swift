@@ -1,0 +1,99 @@
+import DeckDesign
+import SwiftUI
+
+/// Page of a customer: status of the PC and VPN, networks and log.
+struct ConnectionView: View {
+    let connection: Connection
+    @Environment(AppState.self) private var appState
+
+    private var isActive: Bool { appState.activeID == connection.id }
+    private var status: ConnectionStatus { appState.status(of: connection.id) }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: DeckMetrics.spacingXL) {
+                header
+                if status == .pcNotFound, appState.localNetwork.status == .denied {
+                    LocalNetworkNotice()
+                } else if let advice = status.advice {
+                    NoticeBanner(tone: status == .vpnDown ? .warning : .error, message: advice)
+                }
+                tiles
+                networks
+            }
+            .padding(DeckMetrics.pagePadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            LogPanel(storageKey: "connectionLog", onClear: appState.clearLog) {
+                LogTextView(text: appState.logLines.joined(separator: "\n"))
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: DeckMetrics.spacingL) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(connection.name).font(.largeTitle.bold()).lineLimit(1)
+                HStack(spacing: DeckMetrics.spacingS) {
+                    StatusDot(color: status.color, pulsing: status == .connecting)
+                    Text(status.title).foregroundStyle(.secondary)
+                    HeaderBadge(connection.gateway, systemImage: "pc")
+                }
+            }
+            Spacer()
+            if isActive {
+                Button { appState.disconnect() } label: { Label(tr("Disconnect"), systemImage: "stop.fill") }
+                    .buttonStyle(.deckOutline(accent: .red))
+                    .controlSize(.large)
+            } else {
+                Button { appState.connect(connection.id) } label: { Label(tr("Connect"), systemImage: "bolt.horizontal.fill") }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+            }
+        }
+    }
+
+    private var tiles: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: DeckMetrics.spacingM)], spacing: DeckMetrics.spacingM) {
+            tile("pc", tr("Windows PC"), ok: appState.reachable, known: isActive && status != .connecting, caption: connection.gateway)
+            tile("lock.shield", "FortiClient", ok: appState.vpnUp, known: isActive && appState.reachable,
+                 caption: connection.domain.isEmpty ? tr("Customer VPN") : connection.domain)
+            StatTile(systemImage: "network", tint: DeckStyle.accent, value: "\(connection.networks.count)", label: tr("Networks"),
+                     caption: isActive ? tr("Read from the VPN") : tr("Last known"))
+        }
+    }
+
+    private func tile(_ symbol: String, _ label: String, ok: Bool, known: Bool, caption: String) -> some View {
+        StatTile(systemImage: symbol, tint: !known ? .secondary : ok ? .green : .red,
+                 value: !known ? "—" : ok ? tr("OK") : tr("No"), label: label, caption: caption)
+    }
+
+    private var networksNote: String? {
+        guard status == .ready else { return nil }
+        let use = tr("Use these addresses directly in Safari, Chrome, the Terminal and every other program.")
+        guard !appState.conflicts.isEmpty else { return use }
+        return use + "\n" + tr("Orange: this Mac's local network uses the same addresses. While connected they open the customer's servers, except the router and the Windows PC.")
+    }
+
+    @ViewBuilder
+    private var networks: some View {
+        if !connection.networks.isEmpty {
+            DetailSection(tr("Customer networks"),
+                          footer: networksNote) {
+                EmptyView()
+            } content: {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: DeckMetrics.spacingS) {
+                    ForEach(connection.networks, id: \.self) { network in
+                        let conflict = isActive && appState.conflicts.contains(network)
+                        Label(network, systemImage: conflict ? "exclamationmark.triangle.fill" : "network")
+                            .font(.callout.monospaced())
+                            .foregroundStyle(conflict ? Color.orange : .primary)
+                            .textSelection(.enabled)
+                    }
+                }
+                .detailRow()
+            }
+        }
+    }
+}

@@ -1,0 +1,136 @@
+import DeckDesign
+import SwiftUI
+
+/// Pairing in two steps: choose a PC found on the network, then type the code it shows.
+struct PairingSheet: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
+    @State private var pcs: [Engine.PC] = []
+    @State private var chosen: Engine.PC?
+    /// Names the new connection's file: the code is valid only for the key saved there.
+    @State private var id = UUID().uuidString.lowercased()
+    @State private var asked = false
+    @State private var code = ""
+    @State private var error: String?
+    @State private var task: Task<Void, Never>?
+    @FocusState private var codeFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DeckMetrics.spacingL) {
+            if asked, let chosen { codeStep(chosen) } else { searchStep }
+            if let error { NoticeBanner(tone: .error, message: error) }
+            HStack {
+                if asked {
+                    Button(tr("Back")) { restart() }.disabled(task != nil)
+                }
+                Spacer()
+                if task != nil { ProgressView().controlSize(.small) }
+                Button(tr("Cancel")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                if asked {
+                    Button(tr("Pair"), action: pair)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(code.isEmpty || task != nil)
+                }
+            }
+        }
+        .padding(22)
+        .frame(width: 460)
+        // Searches again when the permission arrives.
+        .task(id: appState.localNetwork.status) {
+            for await found in Engine.search() { pcs = found }
+        }
+        .onDisappear {
+            task?.cancel()
+            appState.discardPairing(id)
+        }
+    }
+
+    private var searchStep: some View {
+        VStack(alignment: .leading, spacing: DeckMetrics.spacingL) {
+            title(tr("Pair a PC"), tr("Open bridgedeck.exe on the Windows PC, on the same network as this Mac. It appears here by itself."))
+            VStack(spacing: 0) {
+                ForEach(pcs) { pc in
+                    HStack(spacing: DeckMetrics.spacingM) {
+                        Image(systemName: "pc").font(.title2).foregroundStyle(DeckStyle.accent)
+                        Text(pc.name).fontWeight(.medium).lineLimit(1)
+                        Spacer()
+                        Button(tr("Pair")) { ask(pc) }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(task != nil)
+                    }
+                    .detailRow()
+                }
+                if pcs.isEmpty {
+                    HStack(spacing: DeckMetrics.spacingS) {
+                        ProgressView().controlSize(.small)
+                        Text(tr("Looking for PCs…")).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 64)
+                }
+            }
+            .deckCard()
+            if pcs.isEmpty, appState.localNetwork.status == .denied {
+                LocalNetworkNotice()
+            } else if pcs.isEmpty, appState.localNetwork.status == .unknown {
+                Text(tr("If macOS asks to find devices on the local network, choose Allow."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func codeStep(_ pc: Engine.PC) -> some View {
+        VStack(alignment: .leading, spacing: DeckMetrics.spacingL) {
+            title(tr("Enter the code"), tr("{1} is showing it now, in the BridgeDeck window. It is valid for 10 minutes.", pc.name))
+            TextField(tr("Code"), text: $code, prompt: Text(verbatim: "K7QF-29XM"))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 26, weight: .semibold, design: .monospaced))
+                .multilineTextAlignment(.center)
+                .autocorrectionDisabled()
+                .focused($codeFocused)
+                .disabled(task != nil)
+                .onAppear { codeFocused = true }
+        }
+    }
+
+    private func title(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.title2.bold())
+            Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func ask(_ pc: Engine.PC) {
+        run {
+            try await appState.askCode(id, pc: pc)
+            chosen = pc
+            asked = true
+        }
+    }
+
+    private func pair() {
+        guard let chosen else { return }
+        run {
+            try await appState.pair(id, pc: chosen, code: code)
+            dismiss()
+        }
+    }
+
+    private func restart() {
+        (asked, chosen, code, error) = (false, nil, "", nil)
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        error = nil
+        task = Task {
+            defer { task = nil }
+            do {
+                try await work()
+            } catch {
+                if !Task.isCancelled { self.error = error.localizedDescription }
+            }
+        }
+    }
+}
