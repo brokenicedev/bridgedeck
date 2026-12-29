@@ -39,8 +39,9 @@ enum Engine {
     }
 
     /// Adds the network interface. macOS shows the text above its password request.
-    static var interfaceOptions: [String] {
-        ["-tun", tr("BridgeDeck wants to add a network interface, so that every program on this Mac reaches the customer.")]
+    /// With the helper the engine asks the app first, and for the password only if that fails.
+    static func interfaceOptions(helper: Bool) -> [String] {
+        (helper ? ["-aiutante"] : []) + ["-tun", tr("BridgeDeck wants to add a network interface, so that every program on this Mac reaches the customer.")]
     }
 
     static func spec(state: URL, options: [String] = [], arguments: [String]) -> ProcessSpec {

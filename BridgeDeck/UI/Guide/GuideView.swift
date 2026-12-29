@@ -17,7 +17,7 @@ struct GuideView: View {
             ]),
             (tr("Work on the customer's network"), "safari", [
                 tr("Press Connect and wait for “Connected to the customer”."),
-                tr("macOS asks for this Mac's password: BridgeDeck adds a network interface, removed when you disconnect."),
+                tr("macOS asks for this Mac's password: BridgeDeck adds a network interface, removed when you disconnect. To approve it only once: Settings › General › Connect without password."),
                 tr("Use the customer's addresses in any program, as you would on the PC. Ping does not answer yet: try the service itself."),
                 tr("Without the password the customer cannot be reached: disconnect and connect again."),
             ]),

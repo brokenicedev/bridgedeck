@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -137,5 +138,16 @@ func TestNames(t *testing.T) {
 		if r.Names = []string{bad}; r.check() == nil {
 			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+// Without an answer from the app's helper the engine goes on, to ask for the password.
+func TestHelperSilent(t *testing.T) {
+	asked := ""
+	if card, err := viaApp(t.Context(), func(s string) { asked = s }, 100*time.Millisecond, ip, gw); err == nil || card != nil {
+		t.Error("no error")
+	}
+	if ok, _ := regexp.MatchString(`^/tmp/bridgedeck[0-9]+/s$`, asked); !ok {
+		t.Errorf("%q: Helper/main.swift would refuse it", asked)
 	}
 }

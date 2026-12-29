@@ -18,9 +18,11 @@ type Card struct {
 	File *os.File
 }
 
-func Serve(string) error                                                  { return errMac }
-func Open(context.Context, string, netip.Addr, netip.Addr) (*Card, error) { return nil, errMac }
-func (*Card) Set(client.Routes) (bool, error)                             { return true, errMac }
-func (*Card) Close()                                                      {}
-func OtherRoutes(string) []netip.Prefix                                   { return nil }
-func Infrastructure() []netip.Addr                                        { return nil }
+func Serve(string) error { return errMac }
+func Open(context.Context, string, func(string), netip.Addr, netip.Addr) (*Card, error) {
+	return nil, errMac
+}
+func (*Card) Set(client.Routes) (bool, error) { return true, errMac }
+func (*Card) Close()                          {}
+func OtherRoutes(string) []netip.Prefix       { return nil }
+func Infrastructure() []netip.Addr            { return nil }

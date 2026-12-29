@@ -61,8 +61,11 @@ private struct GeneralTab: View {
                         Button(tr("Open Settings")) { LocalNetworkPermission.openSystemSettings() }
                     }
                 }
+                Divider().padding(.leading, 18)
+                row(tr("Connect without password"), tr("Approve once: BridgeDeck adds the network interface by itself")) { HelperButton() }
             }
         }
+        .task { await appState.helper.watch() }
     }
 
     private func row(_ title: String, _ detail: String, @ViewBuilder trailing: () -> some View) -> some View {

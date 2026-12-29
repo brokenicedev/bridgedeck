@@ -20,6 +20,7 @@ final class AppState {
     var showingPairing = false
     var notice: Notice?
     let localNetwork = LocalNetworkPermission()
+    let helper = NetworkHelper()
 
     /// The connection in use: one at a time, because customers may use the same addresses.
     private(set) var activeID: String?
@@ -118,6 +119,14 @@ final class AppState {
         }
     }
 
+    func turnOnHelper() {
+        do {
+            try helper.turnOn()
+        } catch {
+            notice = Notice(tone: .error, message: tr("macOS did not accept the request: {1}", error.localizedDescription))
+        }
+    }
+
     func disconnect() {
         enqueue { [self] in await stop() }
     }
@@ -134,8 +143,9 @@ final class AppState {
     private func start(_ id: String, address: String) {
         guard let connection = connection(id) else { return }
         notice = nil
+        helper.refresh()
         do {
-            let handle = try ProcessRunner.start(Engine.spec(state: store.file(id), options: Engine.interfaceOptions + Engine.addressOption(address), arguments: ["connetti"]))
+            let handle = try ProcessRunner.start(Engine.spec(state: store.file(id), options: Engine.interfaceOptions(helper: helper.status == .on) + Engine.addressOption(address), arguments: ["connetti"]))
             self.handle = handle
             activeID = id
             status = .connecting
@@ -210,6 +220,13 @@ final class AppState {
             updateStatus()
         case "peer_gone":
             log(tr("This Mac is no longer paired with the PC."))
+        case "helper":
+            guard let socket = event.message else { return }
+            Task {
+                if let problem = await NetworkHelper.start(socket: socket) {
+                    log(tr("The system helper did not start, so macOS asks for the password. {1}", problem))
+                }
+            }
         case "tun":
             interfaceUp = event.connected ?? false
             if let message = event.message {

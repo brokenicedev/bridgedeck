@@ -1,9 +1,10 @@
 #!/bin/sh
-# Xcode build phase: builds the Go engine (universal) into the app's Helpers folder and signs it.
+# Xcode build phase: builds the Go engine and the system helper (universal) into the app's Helpers folder and signs them.
 set -eu
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin"
 command -v go >/dev/null || { echo "error: Go is missing. Install it with: brew install go"; exit 1; }
 # Xcode's compiler settings must not reach Go.
+sdk=$(xcrun --sdk macosx --show-sdk-path)
 unset SDKROOT MACOSX_DEPLOYMENT_TARGET CC CXX LD 2>/dev/null || true
 export CGO_ENABLED=0 GOOS=darwin
 out="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
@@ -13,8 +14,19 @@ for arch in arm64 amd64; do
   GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "$DERIVED_FILE_DIR/bridgeclient-$arch" ./cmd/bridgeclient
 done
 lipo -create "$DERIVED_FILE_DIR/bridgeclient-arm64" "$DERIVED_FILE_DIR/bridgeclient-amd64" -output "$out/bridgeclient"
+cd "$SRCROOT"
+for arch in arm64 x86_64; do
+  xcrun swiftc -O -sdk "$sdk" -target $arch-apple-macos14.0 -module-name bridgedeck_helper \
+    -o "$DERIVED_FILE_DIR/bridgedeck-helper-$arch" Helper/main.swift BridgeDeck/App/HelperProtocol.swift
+done
+lipo -create "$DERIVED_FILE_DIR/bridgedeck-helper-arm64" "$DERIVED_FILE_DIR/bridgedeck-helper-x86_64" -output "$out/bridgedeck-helper"
+daemons="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Library/LaunchDaemons"
+mkdir -p "$daemons"
+cp Helper/it.brokenice.bridgedeck.helper.plist "$daemons/"
 if [ "${CODE_SIGNING_ALLOWED:-YES}" = YES ]; then
   timestamp=--timestamp=none
   [ "$CONFIGURATION" = Release ] && [ "${EXPANDED_CODE_SIGN_IDENTITY:--}" != "-" ] && timestamp=--timestamp
-  codesign --force --options runtime $timestamp --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$out/bridgeclient"
+  for name in bridgeclient bridgedeck-helper; do
+    codesign --force --options runtime $timestamp --identifier $name --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$out/$name"
+  done
 fi

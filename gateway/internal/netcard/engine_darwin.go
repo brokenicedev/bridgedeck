@@ -38,8 +38,18 @@ type Card struct {
 	cancel  context.CancelFunc
 }
 
-// Open asks for the administrator password and creates the interface.
-func Open(ctx context.Context, prompt string, ip, gw netip.Addr) (*Card, error) {
+// helperWait is how long the app's helper may take to start.
+const helperWait = 8 * time.Second
+
+// Open creates the interface. If ask is not nil, it first gives the app the socket
+// where its system helper must connect; otherwise, or if nobody comes, macOS asks
+// for the administrator password.
+func Open(ctx context.Context, prompt string, ask func(socket string), ip, gw netip.Addr) (*Card, error) {
+	if ask != nil {
+		if card, err := viaApp(ctx, ask, helperWait, ip, gw); err == nil || ctx.Err() != nil {
+			return card, err
+		}
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, err
@@ -53,6 +63,17 @@ func Open(ctx context.Context, prompt string, ip, gw netip.Addr) (*Card, error) 
 			return errors.New(strings.TrimSpace(string(out)) + " " + err.Error())
 		}
 		return errors.New("the network helper stopped")
+	})
+}
+
+func viaApp(ctx context.Context, ask func(socket string), wait time.Duration, ip, gw netip.Addr) (*Card, error) {
+	return open(ctx, ip, gw, func(ctx context.Context, socket string) error {
+		ask(socket)
+		select {
+		case <-ctx.Done():
+		case <-time.After(wait):
+		}
+		return errors.New("the system helper did not answer")
 	})
 }
 

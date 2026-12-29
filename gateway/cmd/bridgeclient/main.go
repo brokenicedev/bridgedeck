@@ -70,6 +70,7 @@ func main() {
 	path := flag.String("state", state.DefaultPath("client.json"), "file di configurazione")
 	socks := flag.String("socks", "127.0.0.1:1080", "indirizzo locale del proxy SOCKS5; vuoto: nessun proxy")
 	address := flag.String("address", "", "indirizzo o nome del PC, se non compare da solo")
+	helper := flag.Bool("aiutante", false, "la scheda di rete la crea l'aiutante dell'app; la password solo se non risponde")
 	tunPrompt := flag.String("tun", "", "crea la scheda di rete per tutti i programmi; il testo spiega la richiesta della password")
 	flag.BoolVar(&jsonMode, "json", false, "eventi JSON, per l'app")
 	flag.Usage = func() {
@@ -131,7 +132,7 @@ func main() {
 		if st.Gateway.IsZero() {
 			fail("Prima associa questo Mac")
 		}
-		connect(ctx, *path, *socks, *tunPrompt, st, pcs)
+		connect(ctx, *path, *socks, *tunPrompt, *helper, st, pcs)
 	default:
 		flag.Usage()
 		os.Exit(2)
@@ -174,7 +175,7 @@ func search(ctx context.Context, f *client.Locator) {
 	}
 }
 
-func connect(ctx context.Context, path, socks, tunPrompt string, st client.State, pcs *client.Locator) {
+func connect(ctx context.Context, path, socks, tunPrompt string, helper bool, st client.State, pcs *client.Locator) {
 	var l net.Listener
 	if socks != "" {
 		host, _, err := net.SplitHostPort(socks)
@@ -229,7 +230,7 @@ func connect(ctx context.Context, path, socks, tunPrompt string, st client.State
 		// Ask for the password only when there is something to reach.
 		if tunPrompt != "" && cardDone == nil && e.Reachable && len(next.Networks) > 0 {
 			cardDone = make(chan struct{})
-			go func() { defer close(cardDone); serveCard(ctx, c, tunPrompt, pcs) }()
+			go func() { defer close(cardDone); serveCard(ctx, c, tunPrompt, helper, pcs) }()
 		}
 		if key := fmt.Sprint(e); key != last {
 			emit(e, text)
@@ -254,14 +255,18 @@ func connect(ctx context.Context, path, socks, tunPrompt string, st client.State
 }
 
 // serveCard lets every program reach the customer, until ctx ends.
-func serveCard(ctx context.Context, c *client.Client, prompt string, pcs *client.Locator) {
+func serveCard(ctx context.Context, c *client.Client, prompt string, helper bool, pcs *client.Locator) {
 	off := func(err error) {
 		if ctx.Err() == nil {
 			emit(event{Event: "tun", Message: err.Error()}, "scheda di rete non attiva: "+err.Error())
 		}
 	}
 	st := c.State()
-	card, err := netcard.Open(ctx, prompt, st.TunnelIP, st.GatewayIP)
+	var ask func(string)
+	if helper {
+		ask = func(socket string) { emit(event{Event: "helper", Message: socket}, "chiedo la scheda di rete all'app") }
+	}
+	card, err := netcard.Open(ctx, prompt, ask, st.TunnelIP, st.GatewayIP)
 	if err != nil {
 		off(err)
 		return

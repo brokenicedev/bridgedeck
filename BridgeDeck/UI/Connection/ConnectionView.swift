@@ -22,6 +22,7 @@ struct ConnectionView: View {
                 if status == .pcNotFound {
                     AddressField(address: $address, action: tr("Try")) { appState.connect(connection.id, address: address) }
                 }
+                if isActive { HelperNotice() }
                 tiles
                 names
                 networks
@@ -29,6 +30,7 @@ struct ConnectionView: View {
             .padding(DeckMetrics.pagePadding)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .task { await appState.helper.watch() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             LogPanel(storageKey: "connectionLog", onClear: appState.clearLog) {
                 LogTextView(text: appState.logLines.joined(separator: "\n"))
