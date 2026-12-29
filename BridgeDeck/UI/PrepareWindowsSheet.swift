@@ -2,20 +2,20 @@ import AppKit
 import DeckDesign
 import SwiftUI
 
-/// Saves the bridgedeck.exe carried by the app and says what to do with it on the PC.
+/// Says where to download bridgedeck.exe and what to do with it on the PC.
 struct PrepareWindowsSheet: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
-    @State private var saved: URL?
-    @State private var error: String?
+    @State private var copied = false
+    private static let page = "https://github.com/brokenicedev/bridgedeck/releases/latest"
 
     private var steps: [String] {
         appState.pcOutdated ? [
-            tr("Save bridgedeck.exe and copy it to the PC, for example with a USB stick or a shared folder."),
+            tr("On the PC, open the download page and download bridgedeck.exe. You can also download it here and copy it over."),
             tr("On the PC, right-click the BridgeDeck icon near the clock and choose Spegni il ponte."),
             tr("Replace the old bridgedeck.exe with the new one and double-click it. Paired Macs, VPNs and names stay."),
         ] : [
-            tr("Save bridgedeck.exe and copy it to the PC, for example with a USB stick or a shared folder."),
+            tr("On the PC, open the download page and download bridgedeck.exe. You can also download it here and copy it over."),
             tr("Put it in a folder where it can stay, such as Documents, and double-click it. If Windows asks for permission, answer Yes."),
             tr("Connect the customer's VPN on the PC, then come back here and press Pair a PC."),
         ]
@@ -25,7 +25,7 @@ struct PrepareWindowsSheet: View {
         VStack(alignment: .leading, spacing: DeckMetrics.spacingL) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(appState.pcOutdated ? tr("Update the Windows PC") : tr("Prepare the Windows PC")).font(.title2.bold())
-                Text(tr("The PC needs only one file, already inside this app: nothing to install."))
+                Text(tr("The PC needs only one file, bridgedeck.exe: nothing to install."))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -40,39 +40,24 @@ struct PrepareWindowsSheet: View {
             .padding(DeckMetrics.spacingL)
             .frame(maxWidth: .infinity, alignment: .leading)
             .deckCard()
-            if let error { NoticeBanner(tone: .error, message: error) }
+            Text(verbatim: Self.page).font(.callout.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
             HStack {
-                if let saved {
-                    Label(tr("Saved"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                    Button(tr("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([saved]) }
+                Button {
+                    NSPasteboard.general.clearContents()
+                    copied = NSPasteboard.general.setString(Self.page, forType: .string)
+                } label: {
+                    Label(copied ? tr("Copied") : tr("Copy link"), systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
                 Spacer()
                 Button(tr("Close")) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(tr("Save bridgedeck.exe…"), action: save)
+                Button(tr("Open the download page")) {
+                    if let url = URL(string: Self.page) { NSWorkspace.shared.open(url) }
+                }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
         }
         .padding(22)
         .frame(width: 500)
-    }
-
-    private func save() {
-        error = nil
-        guard let source = Bundle.main.url(forResource: "bridgedeck", withExtension: "exe") else {
-            error = tr("bridgedeck.exe is missing from the app: build it again.")
-            return
-        }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "bridgedeck.exe"
-        panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let destination = panel.url else { return }
-        do {
-            // Written whole or not at all, also over an older one: the panel has already asked.
-            try Data(contentsOf: source).write(to: destination, options: .atomic)
-            saved = destination
-        } catch {
-            self.error = error.localizedDescription
-        }
     }
 }

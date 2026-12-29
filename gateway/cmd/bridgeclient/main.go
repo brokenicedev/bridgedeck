@@ -37,11 +37,12 @@ type event struct {
 	Address   string         `json:"address,omitempty"`
 	Reachable bool           `json:"reachable,omitempty"`
 	VPN       bool           `json:"vpn,omitempty"`
-	Outdated  bool           `json:"outdated,omitempty"` // the app carries a newer bridgedeck.exe
+	Outdated  bool           `json:"outdated,omitempty"` // the PC runs an older bridgedeck.exe
 	Names     []string       `json:"names,omitempty"`
 	Client    string         `json:"client,omitempty"` // VPN program on the PC
 	Domain    string         `json:"domain,omitempty"`
 	Networks  []netip.Prefix `json:"networks,omitempty"`
+	Ask       []netip.Prefix `json:"ask,omitempty"` // public networks waiting for consent
 	Conflicts []netip.Prefix `json:"conflicts,omitempty"`
 	PCs       []pc           `json:"pcs,omitempty"`
 }
@@ -75,6 +76,7 @@ func main() {
 	port := flag.Int("porta", 0, "condividi: porta a cui si collegano i Mac")
 	remember := flag.Bool("ricorda", false, "condividi: i Mac associati l'ultima volta restano associati")
 	testNets := flag.String("test-networks", "", "condividi: reti fisse al posto della VPN, solo per prove")
+	approve := flag.String("consenti", "", "connetti: reti pubbliche da accettare, separate da virgola")
 	helper := flag.Bool("aiutante", false, "la scheda di rete la crea l'aiutante dell'app; la password solo se non risponde")
 	tunPrompt := flag.String("tun", "", "crea la scheda di rete per tutti i programmi; il testo spiega la richiesta della password")
 	flag.BoolVar(&jsonMode, "json", false, "eventi JSON, per l'app")
@@ -141,6 +143,16 @@ func main() {
 	case flag.Arg(0) == "connetti" && flag.NArg() == 1:
 		if st.Gateway.IsZero() {
 			fail("Prima associa questo Mac")
+		}
+		for _, n := range strings.FieldsFunc(*approve, func(r rune) bool { return r == ',' }) {
+			p, err := netip.ParsePrefix(n)
+			must(err)
+			if !slices.Contains(st.Approved, p) {
+				st.Approved = append(st.Approved, p)
+			}
+		}
+		if *approve != "" {
+			must(state.Save(*path, st))
 		}
 		connect(ctx, *path, *socks, *tunPrompt, *helper, st, pcs)
 	default:
@@ -228,7 +240,7 @@ func connect(ctx context.Context, path, socks, tunPrompt string, helper bool, st
 		if ctx.Err() != nil {
 			return
 		}
-		e := event{Event: "status", Gateway: next.Name, Domain: next.Domain, Networks: next.Networks, Names: next.Names, Conflicts: client.Conflicts(next.Networks)}
+		e := event{Event: "status", Gateway: next.Name, Domain: next.Domain, Networks: next.Networks, Ask: c.Ask(), Names: next.Names, Conflicts: client.Conflicts(next.Networks)}
 		text := "PC non raggiungibile"
 		if err == nil {
 			e.Outdated = s.Platform == "" && s.Version < version.Exe()

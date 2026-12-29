@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>BridgeDeck</title>
+    <link>https://github.com/brokenicedev/bridgedeck/releases</link>
+    <description>BridgeDeck updates</description>
+    <language>en</language>
+    <item>
+      <title>0.1.0</title>
+      <pubDate>Tue, 29 Dec 2026 16:20:20 GMT</pubDate>
+      <sparkle:version>1</sparkle:version>
+      <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[<p>First version: use the VPN of a Windows PC from your Mac, or share your Mac&#x27;s VPN with another Mac.</p>]]></description>
+      <enclosure url="https://github.com/brokenicedev/bridgedeck/releases/download/v0.1.0/BridgeDeck-0.1.0.dmg" length="11780033" type="application/octet-stream" sparkle:edSignature="NfUS/D8ASIsqflYTs+HEHxIRzs7Eq5v0MmETESfpALKYptdmBw/P1vD6X9GvtfysRLZu1dzWTvwUjVwTm7vRAA==" />
+    </item>
+  </channel>
+</rss>

@@ -12,12 +12,14 @@ enum Engine {
         var address: String?
         var reachable: Bool?
         var vpn: Bool?
-        /// This app carries a newer bridgedeck.exe than the PC's.
+        /// The PC runs a bridgedeck.exe older than this app expects.
         var outdated: Bool?
         var domain: String?
         /// The VPN program in use on the PC.
         var client: String?
         var networks: [String]?
+        /// Public networks the PC offers, not used until the person accepts them.
+        var ask: [String]?
         /// Server names saved on the PC for the VPN in use.
         var names: [String]?
         var conflicts: [String]?

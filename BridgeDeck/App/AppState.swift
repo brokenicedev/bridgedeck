@@ -33,12 +33,14 @@ final class AppState {
     private(set) var reachable = false
     private(set) var vpnUp = false
     private(set) var vpnClient: String?
-    /// The PC runs an older bridgedeck.exe than the one in this app.
+    /// The PC runs a bridgedeck.exe older than this app expects.
     private(set) var pcOutdated = false
     /// The network interface is ready; nil while macOS asks for the password.
     @ObservationIgnored private var interfaceUp: Bool?
     /// Customer networks that are also networks of this Mac.
     private(set) var conflicts: [String] = []
+    /// Public networks offered by the PC, waiting for consent.
+    private(set) var publicNetworks: [String] = []
     private(set) var logLines: [String] = []
 
     @ObservationIgnored private var handle: ProcessHandle?
@@ -135,6 +137,16 @@ final class AppState {
         }
     }
 
+    /// Accepts the public networks offered now, and connects again to use them.
+    func acceptPublicNetworks() {
+        guard let id = activeID, !publicNetworks.isEmpty else { return }
+        let networks = publicNetworks
+        enqueue { [self] in
+            await stop()
+            start(id, address: "", accepting: networks)
+        }
+    }
+
     func turnOnHelper() {
         do {
             try helper.turnOn()
@@ -169,12 +181,13 @@ final class AppState {
         }
     }
 
-    private func start(_ id: String, address: String) {
+    private func start(_ id: String, address: String, accepting networks: [String] = []) {
         guard let connection = connection(id) else { return }
         notice = nil
         helper.refresh()
         do {
-            let handle = try ProcessRunner.start(Engine.spec(state: store.file(id), options: Engine.interfaceOptions(helper: helper.status == .on) + Engine.addressOption(address), arguments: ["connetti"]))
+            let handle = try ProcessRunner.start(Engine.spec(state: store.file(id), options: Engine.interfaceOptions(helper: helper.status == .on) + Engine.addressOption(address)
+                + (networks.isEmpty ? [] : ["-consenti", networks.joined(separator: ",")]), arguments: ["connetti"]))
             self.handle = handle
             activeID = id
             status = .connecting
@@ -215,6 +228,7 @@ final class AppState {
         status = .off
         vpnClient = nil
         pcOutdated = false
+        publicNetworks = []
         (linked, reachable, vpnUp, interfaceUp, conflicts) = (false, false, false, nil, [])
         if unexpected {
             let message = Engine.explain(failure)
@@ -243,6 +257,7 @@ final class AppState {
             vpnClient = event.client
             if reachable { pcOutdated = event.outdated ?? false }
             conflicts = event.conflicts ?? []
+            publicNetworks = event.ask ?? []
             if let id = activeID, let index = connections.firstIndex(where: { $0.id == id }) {
                 connections[index].networks = event.networks ?? []
                 connections[index].domain = event.domain ?? ""

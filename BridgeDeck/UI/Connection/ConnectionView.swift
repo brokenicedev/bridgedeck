@@ -23,6 +23,12 @@ struct ConnectionView: View {
                     AddressField(address: $address, action: tr("Try")) { appState.connect(connection.id, address: address) }
                 }
                 if isActive { HelperNotice() }
+                if isActive, !appState.publicNetworks.isEmpty {
+                    VStack(alignment: .leading, spacing: DeckMetrics.spacingM) {
+                        NoticeBanner(tone: .warning, message: tr("The PC also offers public Internet addresses: {1}. Accept them only if you know the customer uses them: that traffic would go through the PC.", publicList))
+                        Button(tr("Accept and reconnect")) { appState.acceptPublicNetworks() }
+                    }
+                }
                 if isActive, appState.pcOutdated {
                     VStack(alignment: .leading, spacing: DeckMetrics.spacingM) {
                         NoticeBanner(tone: .warning, message: tr("The PC runs an older bridgedeck.exe. Update it so that everything keeps working together."))
@@ -81,6 +87,11 @@ struct ConnectionView: View {
     private func tile(_ symbol: String, _ label: String, ok: Bool, known: Bool, caption: String) -> some View {
         StatTile(systemImage: symbol, tint: !known ? .secondary : ok ? .green : .red,
                  value: !known ? "—" : ok ? tr("OK") : tr("No"), label: label, caption: caption)
+    }
+
+    private var publicList: String {
+        let all = appState.publicNetworks
+        return all.prefix(5).joined(separator: ", ") + (all.count > 5 ? tr(" and {1} more", "\(all.count - 5)") : "")
     }
 
     private var networksNote: String? {

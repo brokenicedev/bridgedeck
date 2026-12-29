@@ -16,7 +16,7 @@ const afInet = 2
 // muxTun shares one tunnel address between the user space stack (customer
 // browser, status) and a macOS network interface (every other program).
 // Answers to connections opened by the user space stack go back to it; the
-// rest goes to the interface.
+// rest goes to the interface. Only answers come in: what nobody here asked for is dropped.
 type muxTun struct {
 	tun.Device // user space stack
 	ip         netip.Addr
@@ -26,9 +26,15 @@ type muxTun struct {
 	once       sync.Once
 
 	mu    sync.Mutex
-	flows map[flow]time.Time
+	flows map[flow]use
 	swept time.Time
 	utun  *os.File
+}
+
+// use says who opened a connection, and when it was last heard.
+type use struct {
+	inner bool // the user space stack
+	seen  time.Time
 }
 
 type flow struct {
@@ -39,7 +45,7 @@ type flow struct {
 
 func newMux(inner tun.Device, ip netip.Addr, allowed func(netip.Addr) bool) *muxTun {
 	m := &muxTun{Device: inner, ip: ip, allowed: allowed, out: make(chan []byte, 256), closed: make(chan struct{}),
-		flows: map[flow]time.Time{}, swept: time.Now()}
+		flows: map[flow]use{}, swept: time.Now()}
 	go m.readInner()
 	return m
 }
@@ -67,6 +73,16 @@ func (m *muxTun) send(p []byte) bool {
 	}
 }
 
+// opened remembers the connection of an outgoing packet.
+func (m *muxTun) opened(p []byte, inner bool) {
+	if f, ok := parseFlow(p, true); ok {
+		m.mu.Lock()
+		m.flows[f] = use{inner, time.Now()}
+		m.sweep()
+		m.mu.Unlock()
+	}
+}
+
 func (m *muxTun) readInner() {
 	buf, sizes := make([]byte, 65535), []int{0}
 	for {
@@ -78,12 +94,7 @@ func (m *muxTun) readInner() {
 			continue
 		}
 		p := append([]byte(nil), buf[:sizes[0]]...)
-		if f, ok := parseFlow(p, true); ok {
-			m.mu.Lock()
-			m.flows[f] = time.Now()
-			m.sweep()
-			m.mu.Unlock()
-		}
+		m.opened(p, true)
 		if !m.send(p) {
 			return
 		}
@@ -105,6 +116,7 @@ func (m *muxTun) readUtun(f *os.File) {
 		if src != m.ip || !m.allowed(dst) {
 			continue // multicast and other system noise
 		}
+		m.opened(p, false)
 		if !m.send(append([]byte(nil), p...)) {
 			return
 		}
@@ -126,20 +138,27 @@ func (m *muxTun) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
 func (m *muxTun) Write(bufs [][]byte, offset int) (int, error) {
 	for _, b := range bufs {
 		p := b[offset:]
-		if len(p) < 20 || p[0]>>4 != 4 {
+		if len(p) < 20 || p[0]>>4 != 4 || netip.AddrFrom4([4]byte(p[16:20])) != m.ip {
 			continue
 		}
-		inner, both := true, false
+		inner, both := false, false
+		f, ok := parseFlow(p, false)
+		if !ok {
+			// Fragments and control messages have no ports: the wrong side ignores them.
+			if both = harmless(p) && m.allowed(netip.AddrFrom4([4]byte(p[12:16]))); !both {
+				continue
+			}
+		}
 		m.mu.Lock()
 		utun := m.utun
-		if utun != nil {
-			if f, ok := parseFlow(p, false); ok {
-				if _, inner = m.flows[f]; inner {
-					m.flows[f] = time.Now()
-				}
-			} else {
-				both = true // fragments have no ports: the wrong side ignores them
+		if ok {
+			u, known := m.flows[f]
+			if !known {
+				m.mu.Unlock()
+				continue
 			}
+			inner = u.inner
+			m.flows[f] = use{inner, time.Now()}
 		}
 		m.mu.Unlock()
 		if inner || both {
@@ -157,6 +176,20 @@ func (m *muxTun) Write(bufs [][]byte, offset int) (int, error) {
 	return len(bufs), nil
 }
 
+// harmless accepts, among the packets without ports, the rest of a fragmented one,
+// which is useless without its beginning, and the ICMP answers and errors.
+func harmless(p []byte) bool {
+	h := int(p[0]&15) * 4
+	later := binary.BigEndian.Uint16(p[6:])&0x1fff != 0
+	switch p[9] {
+	case 6, 17:
+		return later
+	case 1:
+		return later || h >= 20 && len(p) > h && (p[h] == 0 || p[h] == 3 || p[h] == 11)
+	}
+	return false
+}
+
 func (m *muxTun) Close() error {
 	m.once.Do(func() { close(m.closed) })
 	m.attach(nil)
@@ -170,8 +203,8 @@ func (m *muxTun) sweep() {
 		return
 	}
 	m.swept = now
-	for f, seen := range m.flows {
-		if idle := now.Sub(seen); idle > 24*time.Hour || f.proto != 6 && idle > 5*time.Minute {
+	for f, u := range m.flows {
+		if idle := now.Sub(u.seen); idle > 24*time.Hour || f.proto != 6 && idle > 5*time.Minute {
 			delete(m.flows, f)
 		}
 	}

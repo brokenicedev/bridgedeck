@@ -33,8 +33,9 @@ type State struct {
 	GatewayIP  netip.Addr     `json:"gateway_ip"`
 	Networks   []netip.Prefix `json:"networks"` // last known customer networks
 	Domain     string         `json:"domain"`
-	Names      []string       `json:"names,omitempty"` // host names turned on at the PC
-	Address    string         `json:"address"`         // where the PC answered last, for when announcements do not arrive
+	Names      []string       `json:"names,omitempty"`    // host names turned on at the PC
+	Approved   []netip.Prefix `json:"approved,omitempty"` // public networks the person accepted
+	Address    string         `json:"address"`            // where the PC answered last, for when announcements do not arrive
 }
 
 // exchange sends one pairing message to the gateway and returns its answer.
@@ -112,8 +113,9 @@ type Client struct {
 	net  *netstack.Net
 	mux  *muxTun
 
-	mu sync.RWMutex
-	st State
+	mu  sync.RWMutex
+	st  State
+	ask []netip.Prefix
 }
 
 // Events report what happens to the connection. They must not block.
@@ -125,6 +127,7 @@ type Events struct {
 
 // New starts the tunnel. It works until ctx ends.
 func New(ctx context.Context, urls func() []string, st State, ev Events) (*Client, error) {
+	st.Networks, _ = sift(st.Networks, st.Approved) // saved by an earlier version, perhaps
 	c := &Client{st: st}
 	var gone time.Time
 	c.link = link.New(link.Config{URLs: urls, Role: link.RoleClient, Key: st.PrivateKey,
@@ -184,10 +187,20 @@ func (c *Client) Refresh(ctx context.Context) (gateway.Status, State, error) {
 		c.st.Address = ip.String()
 	}
 	if len(s.VPN.Networks) > 0 {
-		c.st.Networks, c.st.Domain = s.VPN.Networks, s.VPN.Domain
+		c.st.Networks, c.ask = sift(s.VPN.Networks, c.st.Approved)
+		if c.st.Domain = s.VPN.Domain; !ownName(c.st.Domain) {
+			c.st.Domain = ""
+		}
 	}
-	c.st.Names = s.Names
+	c.st.Names = ownNames(s.Names)
 	return s, c.st, nil
+}
+
+// Ask lists the public networks that the PC offers and the person has not accepted.
+func (c *Client) Ask() []netip.Prefix {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.ask
 }
 
 // Attach also serves a macOS utun interface, which it closes at the end; nil stops.

@@ -1,0 +1,51 @@
+import Foundation
+import Observation
+@preconcurrency import Sparkle
+
+/// Sparkle 2 updater. The feed (`SUFeedURL`) and the public key (`SUPublicEDKey`) are in Info.plist;
+/// releases are made by `scripts/release-dmg.sh`.
+@MainActor @Observable
+final class AppUpdater {
+    static let shared = AppUpdater()
+
+    @ObservationIgnored private let controller: SPUStandardUpdaterController
+    @ObservationIgnored private var observation: NSKeyValueObservation?
+
+    /// False while a check is already running.
+    private(set) var canCheckForUpdates = false
+
+    var automaticallyChecksForUpdates: Bool {
+        get {
+            access(keyPath: \.automaticallyChecksForUpdates)
+            return controller.updater.automaticallyChecksForUpdates
+        }
+        set {
+            withMutation(keyPath: \.automaticallyChecksForUpdates) {
+                controller.updater.automaticallyChecksForUpdates = newValue
+            }
+        }
+    }
+
+    var currentVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
+    }
+
+    private init() {
+        #if DEBUG
+        let start = false // test copies do not update themselves
+        #else
+        let start = true
+        #endif
+        controller = SPUStandardUpdaterController(startingUpdater: start, updaterDelegate: nil, userDriverDelegate: nil)
+        canCheckForUpdates = controller.updater.canCheckForUpdates
+        observation = controller.updater.observe(\.canCheckForUpdates, options: [.new]) { [weak self] updater, _ in
+            let value = updater.canCheckForUpdates
+            Task { @MainActor in self?.canCheckForUpdates = value }
+        }
+    }
+
+    func checkForUpdates() { controller.checkForUpdates(nil) }
+}

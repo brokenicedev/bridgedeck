@@ -10,6 +10,7 @@
 		7B0C00000000000000000017 /* DeckDesign in Frameworks */ = {isa = PBXBuildFile; productRef = 7B0C00000000000000000013 /* DeckDesign */; };
 		7B0C0000000000000000001B /* DeckProcess in Frameworks */ = {isa = PBXBuildFile; productRef = 7B0C0000000000000000001D /* DeckProcess */; };
 		7B0C00000000000000000023 /* DeckLocalization in Frameworks */ = {isa = PBXBuildFile; productRef = 7B0C00000000000000000024 /* DeckLocalization */; };
+		7B0C00000000000000000040 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 7B0C00000000000000000041 /* Sparkle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -33,6 +34,7 @@
 				7B0C00000000000000000017 /* DeckDesign in Frameworks */,
 				7B0C0000000000000000001B /* DeckProcess in Frameworks */,
 				7B0C00000000000000000023 /* DeckLocalization in Frameworks */,
+				7B0C00000000000000000040 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -88,6 +90,7 @@
 				7B0C00000000000000000013 /* DeckDesign */,
 				7B0C0000000000000000001D /* DeckProcess */,
 				7B0C00000000000000000024 /* DeckLocalization */,
+				7B0C00000000000000000041 /* Sparkle */,
 			);
 			productName = BridgeDeck;
 			productReference = 7B0C00000000000000000004 /* BridgeDeck.app */;
@@ -119,6 +122,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				7B0C00000000000000000011 /* XCLocalSwiftPackageReference "../deckkit" */,
+				7B0C00000000000000000042 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 7B0C00000000000000000003 /* Products */;
@@ -314,6 +318,17 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		7B0C00000000000000000042 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.7.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		7B0C00000000000000000013 /* DeckDesign */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -326,6 +341,11 @@
 		7B0C00000000000000000024 /* DeckLocalization */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = DeckLocalization;
+		};
+		7B0C00000000000000000041 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B0C00000000000000000042 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

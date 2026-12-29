@@ -35,6 +35,7 @@ private struct GeneralTab: View {
 
     var body: some View {
         @Bindable var appState = appState
+        @Bindable var updater = AppUpdater.shared
         page {
             SectionCard(tr("General")) {
                 row(tr("Language"), tr("Interface language")) {
@@ -47,6 +48,14 @@ private struct GeneralTab: View {
                 Divider().padding(.leading, 18)
                 row(tr("Connect at launch"), tr("Uses the last customer")) {
                     Toggle("", isOn: $connectAtLaunch).labelsHidden().toggleStyle(.switch)
+                }
+            }
+            SectionCard(tr("Updates")) {
+                row(tr("Check automatically"), tr("Version {1}", updater.currentVersion)) {
+                    HStack(spacing: 12) {
+                        Button(tr("Check Now")) { updater.checkForUpdates() }.disabled(!updater.canCheckForUpdates)
+                        Toggle("", isOn: $updater.automaticallyChecksForUpdates).labelsHidden().toggleStyle(.switch)
+                    }
                 }
             }
             SectionCard(tr("Permissions")) {

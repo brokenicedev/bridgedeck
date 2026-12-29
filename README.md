@@ -1,100 +1,100 @@
 <p align="center">
-  <img src=".github/assets/appicon.svg" width="96" alt="Icona di BridgeDeck" />
+  <img src=".github/assets/appicon.svg" width="96" alt="BridgeDeck icon" />
 </p>
 
 <h1 align="center">BridgeDeck</h1>
 
 <p align="center">
-  <strong>La VPN sta su un altro computer. Tu ci lavori dal tuo Mac.</strong><br />
-  App nativa per macOS che raggiunge la rete di un cliente passando da un computer già collegato alla sua VPN.
+  <strong>The VPN is on another computer. You work from your Mac.</strong><br />
+  Native macOS app that reaches a customer's network through a computer already connected to their VPN.
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white" alt="macOS 14+" />
-  <img src="https://img.shields.io/badge/Windows-64%20bit-0078D4" alt="Windows a 64 bit" />
+  <img src="https://img.shields.io/badge/Windows-64%20bit-0078D4" alt="64-bit Windows" />
   <img src="https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white" alt="SwiftUI" />
-  <img src="https://img.shields.io/badge/Go-WireGuard-00ADD8?logo=go&logoColor=white" alt="Go e WireGuard" />
-  <img src="https://img.shields.io/badge/versione-0.1.0-blue" alt="Versione 0.1.0" />
+  <img src="https://img.shields.io/badge/Go-WireGuard-00ADD8?logo=go&logoColor=white" alt="Go and WireGuard" />
+  <img src="https://img.shields.io/badge/version-0.1.0-blue" alt="Version 0.1.0" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/brokenicedev/bridgedeck/issues"><strong>Issue e feedback</strong></a>
+  <a href="https://github.com/brokenicedev/bridgedeck/issues"><strong>Issues &amp; feedback</strong></a>
   ·
   <a href="https://brokenice.it"><strong>brokenice.it</strong></a>
 </p>
 
 ---
 
-## Cosa fa BridgeDeck
+## What BridgeDeck does
 
-Certe VPN funzionano solo su un computer preciso. BridgeDeck fa da ponte: quel computer resta collegato alla VPN e il tuo Mac usa la rete del cliente con qualsiasi programma, come se fosse lì.
+Some VPNs only work on one specific computer. BridgeDeck acts as a bridge: that computer stays connected to the VPN and your Mac uses the customer's network with any program, as if it were there.
 
 | | |
 |---|---|
-| **Usa la VPN di un PC Windows** | Sul PC gira `bridgedeck.exe`, senza installazione |
-| **Condividi la VPN del tuo Mac** | Un collega la usa per un po', senza ricevere le tue credenziali |
-| **Associazione con codice** | Il computer si trova da solo in rete; ogni Mac ha la sua chiave e si può rimuovere |
-| **Tutti i programmi** | Browser, terminale, database, desktop remoto: nessun proxy da impostare |
-| **Nomi dei server** | Elenchi come il file hosts, da accendere e spegnere quando servono |
-| **Più VPN** | Riconosce FortiClient, OpenVPN, WireGuard, Cisco e altri client, e scegli quale usare |
-| **Solo la rete del cliente** | Il resto del traffico continua a usare la tua connessione |
+| **Use a Windows PC's VPN** | The PC runs `bridgedeck.exe`, no installation needed |
+| **Share your Mac's VPN** | A colleague uses it for a while, without receiving your credentials |
+| **Pairing with a code** | The computer is found automatically on the network; each Mac has its own key and can be removed |
+| **Every program** | Browser, terminal, databases, remote desktop: no proxy to set up |
+| **Server names** | Lists like the hosts file, to turn on and off as needed |
+| **Multiple VPNs** | Recognizes FortiClient, OpenVPN, WireGuard, Cisco and other clients, and you choose which one to use |
+| **Only the customer's network** | All other traffic keeps using your own connection |
 
-> Chi si collega raggiunge tutto ciò che raggiunge la VPN. Usa BridgeDeck solo se il cliente è d'accordo e associa solo persone autorizzate.
-
----
-
-## Uso
-
-### Collegarsi a un PC Windows
-
-1. Sul Mac apri **File → Prepara il PC Windows…** e salva `bridgedeck.exe`, poi copialo sul PC.
-2. Sul PC aprilo con un doppio clic e connetti la VPN, nell'ordine che vuoi. Resta attivo vicino all'orologio.
-3. Sul Mac premi **Associa un PC…**, scegli il PC e scrivi il codice che mostra.
-4. Da lì in poi basta premere **Connetti**.
-
-macOS chiede la password a ogni connessione, perché BridgeDeck aggiunge una scheda di rete temporanea. Per approvarla una volta sola: **Impostazioni → Generali → Connetti senza password**.
-
-**Da fuori ufficio:** accendi prima la VPN dell'ufficio, poi premi **Connetti**. Se il PC non viene trovato, scrivi il suo indirizzo.
-
-### Condividere la VPN del tuo Mac
-
-1. Apri **Condividi la VPN**, scegli la durata (1, 2, 4 ore o finché non la spegni) e premi **Condividi**.
-2. Connetti la VPN su questo Mac.
-3. Il collega apre BridgeDeck sul suo Mac, preme **Associa un PC…** e sceglie il tuo.
-4. Premi **Copia codice** e mandaglielo.
-
-Quando smetti, scade il tempo o chiudi l'app, ogni accesso finisce. La volta dopo serve un codice nuovo.
-
-### Limiti attuali
-
-- Un Mac può collegarsi **oppure** condividere, non entrambe le cose insieme: l'app chiede conferma prima di cambiare.
-- Ci si collega solo da un Mac. Un PC Windows può fare da ponte, ma non usare la VPN di un altro.
-- Il ping non risponde: prova direttamente il servizio.
-- Le VPN che fanno passare tutto il traffico senza indicare le loro reti non sono ancora supportate.
-- Le app non sono ancora firmate per la distribuzione. Al primo avvio su un altro Mac serve **Impostazioni di Sistema → Privacy e sicurezza → Apri comunque**; Windows può mostrare un avviso simile.
+> Whoever connects can reach everything the VPN reaches. Use BridgeDeck only if the customer agrees, and pair only authorized people.
 
 ---
 
-## Come funziona
+## Usage
+
+### Connecting to a Windows PC
+
+1. On the PC, download `bridgedeck.exe` from the [Releases](https://github.com/brokenicedev/bridgedeck/releases/latest).
+2. On the PC, double-click to open it and connect the VPN, in any order. It stays active near the clock.
+3. On the Mac, press **Pair a PC…**, choose the PC and enter the code it shows.
+4. From then on, just press **Connect**.
+
+macOS asks for the password at every connection, because BridgeDeck adds a temporary network interface. To approve it only once: **Settings → General → Connect without password**.
+
+**From outside the office:** turn on the office VPN first, then press **Connect**. If the PC isn't found, enter its address.
+
+### Sharing your Mac's VPN
+
+1. Open **Share the VPN**, choose the duration (1, 2, 4 hours or until you stop it) and press **Share**.
+2. Connect the VPN on this Mac.
+3. Your colleague opens BridgeDeck on their Mac, presses **Pair a PC…** and chooses yours.
+4. Press **Copy code** and send it to them.
+
+When you stop, the time runs out or you quit the app, all access ends. Next time a new code is needed.
+
+### Current limitations
+
+- A Mac can connect **or** share, not both at once: the app asks for confirmation before switching.
+- You can only connect from a Mac. A Windows PC can act as a bridge, but can't use another computer's VPN.
+- Ping doesn't respond: try the service directly.
+- VPNs that route all traffic without declaring their networks are not supported yet.
+- The apps are not signed for distribution yet. The first launch on another Mac requires **System Settings → Privacy & Security → Open Anyway**; Windows may show a similar warning.
+
+---
+
+## How it works
 
 ```text
- Il tuo Mac                          Computer con la VPN
+ Your Mac                            Computer with the VPN
 ┌──────────────────┐   WireGuard   ┌─────────────────────────┐    VPN    ┌───────────────┐
-│ BridgeDeck       │ ────────────▶ │ bridgedeck.exe (Windows)│ ────────▶ │ Rete del      │
-│ + scheda di rete │   cifrato     │ o BridgeDeck (Mac)      │           │ cliente       │
+│ BridgeDeck       │ ────────────▶ │ bridgedeck.exe (Windows)│ ────────▶ │ Customer's    │
+│ + network iface  │   encrypted   │ or BridgeDeck (Mac)     │           │ network       │
 └──────────────────┘               └─────────────────────────┘           └───────────────┘
 ```
 
-- Il computer con la VPN si annuncia sulla rete locale (UDP `47601`) e riceve i Mac sulla porta TCP `47600`.
-- Il codice vale 10 minuti e serve una volta sola, per scambiare le chiavi. Poi tutto passa in un tunnel **WireGuard**.
-- Il ponte lascia passare solo le reti che la VPN raggiunge in quel momento. Se la VPN cade, non viene inviato nulla.
-- Se casa e cliente usano gli stessi indirizzi, durante la connessione vince il cliente. Router e PC restano sempre raggiungibili.
+- The computer with the VPN announces itself on the local network (UDP `47601`) and accepts Macs on TCP port `47600`.
+- The code is valid for 10 minutes and works only once, to exchange keys. After that, everything goes through a **WireGuard** tunnel.
+- The bridge only lets through the networks the VPN reaches at that moment. If the VPN drops, nothing is sent.
+- If your home and the customer use the same addresses, the customer wins while connected. The router and the PC always stay reachable.
 
 ---
 
-## Sviluppo
+## Development
 
-Servono **Xcode** con Swift 6 e **Go** (`brew install go`). [DeckKit](https://github.com/brokenicedev/deckkit) va clonato accanto a questo progetto:
+You need **Xcode** with Swift 6 and **Go** (`brew install go`). [DeckKit](https://github.com/brokenicedev/deckkit) must be cloned next to this project:
 
 ```bash
 git clone https://github.com/brokenicedev/deckkit.git
@@ -103,45 +103,45 @@ cd bridgedeck
 ./build.sh
 ```
 
-`build.sh` mette tutto in `dist/`: l'app Mac, con `bridgedeck.exe` già dentro, e le copie separate dei programmi.
-In alternativa apri `BridgeDeck.xcodeproj` in Xcode e premi **Run**.
+`build.sh` puts everything in `dist/`: the Mac app, `bridgedeck.exe` for the Windows PC and the command-line programs.
+Alternatively, open `BridgeDeck.xcodeproj` in Xcode and press **Run**.
 
-Test:
+Tests:
 
 ```bash
 cd gateway && go test ./...
 ```
 
-### Struttura del progetto
+### Project structure
 
 ```text
 bridgedeck/
 ├── BridgeDeck.xcodeproj
-├── BridgeDeck/            # app Mac (SwiftUI + DeckKit)
-│   ├── App/               # stato, connessione, condivisione, traduzioni
+├── BridgeDeck/            # Mac app (SwiftUI + DeckKit)
+│   ├── App/               # state, connection, sharing, translations
 │   └── UI/
-├── Helper/                # aiutante di sistema, per connettersi senza password
-├── gateway/               # motore in Go
-│   ├── cmd/bridgedeck/    # programma per Windows
-│   ├── cmd/bridgeclient/  # motore dell'app Mac: connessione e condivisione
-│   ├── cmd/relay/         # punto d'incontro separato, facoltativo
-│   └── internal/          # tunnel, associazione, VPN, nomi, scheda di rete
-├── scripts/               # fasi di build usate da Xcode
-├── build.sh               # compila tutto in dist/
-└── build/, dist/          # output locale (gitignored)
+├── Helper/                # system helper, for connecting without a password
+├── gateway/               # Go engine
+│   ├── cmd/bridgedeck/    # Windows program
+│   ├── cmd/bridgeclient/  # Mac app engine: connecting and sharing
+│   ├── cmd/relay/         # separate, optional rendezvous point
+│   └── internal/          # tunnel, pairing, VPN, names, network interface
+├── scripts/               # build phases used by Xcode
+├── build.sh               # builds everything into dist/
+└── build/, dist/          # local output (gitignored)
 ```
 
 | | |
 |---|---|
 | Bundle ID | `it.brokenice.bridgedeck` |
-| Dati utente | `~/Library/Application Support/BridgeDeck/` — contiene le chiavi private, non condividerla |
-| Lingue | Inglese e italiano: `tr("English text")` nel codice, traduzioni in `ItalianStrings.swift` |
-| Icona | Sorgente nella suite Deck: `../icons/bridgedeck-icon.svg` |
+| User data | `~/Library/Application Support/BridgeDeck/` — contains the private keys, don't share it |
+| Languages | English and Italian: `tr("English text")` in the code, translations in `ItalianStrings.swift` |
+| Icon | Source in the Deck suite: `../icons/bridgedeck-icon.svg` |
 
 ---
 
 <p align="center">
   <img src=".github/assets/appicon.svg" width="28" alt="" />
   <br />
-  <sub>BridgeDeck — parte della suite Deck di <a href="https://brokenice.it">brokenice.it</a></sub>
+  <sub>BridgeDeck — part of the Deck suite by <a href="https://brokenice.it">brokenice.it</a></sub>
 </p>

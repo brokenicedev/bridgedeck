@@ -15,8 +15,8 @@ import (
 	"golang.zx2c4.com/wireguard/tun/netstack"
 )
 
-// fakeMac is a macOS network stack behind a utun-like descriptor.
-func fakeMac(t *testing.T, st State) (*os.File, *netstack.Net) {
+// socketPair returns the two ends of a utun-like descriptor.
+func socketPair(t *testing.T) (ours, theirs *os.File) {
 	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_DGRAM, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -26,7 +26,12 @@ func fakeMac(t *testing.T, st State) (*os.File, *netstack.Net) {
 		syscall.SetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_SNDBUF, 1<<20)
 		syscall.SetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_RCVBUF, 1<<20)
 	}
-	ours, theirs := os.NewFile(uintptr(fds[0]), "utun"), os.NewFile(uintptr(fds[1]), "mac")
+	return os.NewFile(uintptr(fds[0]), "utun"), os.NewFile(uintptr(fds[1]), "mac")
+}
+
+// fakeMac is a macOS network stack behind a utun-like descriptor.
+func fakeMac(t *testing.T, st State) (*os.File, *netstack.Net) {
+	ours, theirs := socketPair(t)
 	dev, tnet, err := netstack.CreateNetTUN([]netip.Addr{st.TunnelIP}, []netip.Addr{st.GatewayIP}, 1280)
 	if err != nil {
 		t.Fatal(err)
@@ -130,8 +135,8 @@ func TestPlanRoutes(t *testing.T) {
 // An office VPN can already have the customer's network, whole and in halves.
 func TestPlanRoutesOverVPN(t *testing.T) {
 	pp := netip.MustParsePrefix
-	n, pc := pp("192.168.73.0/24"), netip.MustParseAddr("192.168.1.15")
-	vpn := []netip.Prefix{pp("0.0.0.0/1"), pp("128.0.0.0/1"), pp("192.168.1.0/24"), n, pp("192.168.73.0/25"), pp("192.168.73.128/25")}
+	n, pc := pp("192.168.60.0/24"), netip.MustParseAddr("192.168.1.15")
+	vpn := []netip.Prefix{pp("0.0.0.0/1"), pp("128.0.0.0/1"), pp("192.168.1.0/24"), n, pp("192.168.60.0/25"), pp("192.168.60.128/25")}
 	r := PlanRoutes([]netip.Prefix{n}, "", vpn, []netip.Addr{pc})
 	for a := n.Addr(); n.Contains(a); a = a.Next() {
 		ours, theirs := -1, -1

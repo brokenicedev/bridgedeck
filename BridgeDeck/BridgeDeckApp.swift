@@ -4,6 +4,9 @@ import DeckProcess
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Starts the scheduled update checks.
+    func applicationDidFinishLaunching(_ notification: Notification) { _ = AppUpdater.shared }
+
     /// The tunnel never survives BridgeDeck.
     func applicationWillTerminate(_ notification: Notification) {
         ProcessRunner.terminateAllSynchronously()
@@ -29,6 +32,10 @@ struct BridgeDeckApp: App {
             // Reading the language refreshes the menu items when it changes.
             let _ = appState.language
             SidebarCommands()
+            CommandGroup(after: .appInfo) {
+                Button(tr("Check for Updates…")) { AppUpdater.shared.checkForUpdates() }
+                    .disabled(!AppUpdater.shared.canCheckForUpdates)
+            }
             CommandGroup(replacing: .newItem) {
                 Button(tr("Pair a PC…")) { appState.showingPairing = true }
                     .keyboardShortcut("n")

@@ -46,6 +46,10 @@ var (
 )
 
 func main() {
+	// Only Windows' own libraries: never a file left beside this program, for example in Downloads.
+	if err := windows.SetDefaultDllDirectories(windows.LOAD_LIBRARY_SEARCH_SYSTEM32); err != nil {
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == namesCommand {
 		serveNames(os.Args[2:])
 		return
