@@ -23,7 +23,7 @@ var (
 	gw = netip.MustParseAddr("198.18.77.1")
 )
 
-func routes(domain string, nets ...string) client.Routes {
+func wanted(domain string, nets ...string) client.Routes {
 	r := client.Routes{Domain: domain}
 	for _, n := range nets {
 		r.Networks = append(r.Networks, netip.MustParsePrefix(n))
@@ -45,7 +45,7 @@ func TestApplyAndUndo(t *testing.T) {
 		}
 		return "", nil
 	}}
-	r := routes("d.local", "10.0.0.0/24", "192.168.1.0/25")
+	r := wanted("d.local", "10.0.0.0/24", "192.168.1.0/25")
 	for range 2 {
 		if err := s.apply(request{ip, gw, r}); err != nil {
 			t.Fatal(err)
@@ -67,8 +67,8 @@ func TestApplyAndUndo(t *testing.T) {
 }
 
 func TestHostileRequests(t *testing.T) {
-	for _, r := range []client.Routes{routes("", "0.0.0.0/0"), routes("", "0.0.0.0/1"), routes("", "127.0.0.0/8"), routes("", "224.0.0.0/8"),
-		routes("x\nset State:/evil", "10.0.0.0/24")} {
+	for _, r := range []client.Routes{wanted("", "0.0.0.0/0"), wanted("", "0.0.0.0/1"), wanted("", "127.0.0.0/8"), wanted("", "224.0.0.0/8"),
+		wanted("x\nset State:/evil", "10.0.0.0/24")} {
 		if (request{ip, gw, r}).check() == nil {
 			t.Errorf("accepted %+v", r)
 		}
@@ -104,7 +104,7 @@ func TestDescriptorAndCleanup(t *testing.T) {
 		t.Errorf("%q %q", b, card.Name)
 	}
 	for range 2 {
-		if gone, err := card.Set(routes("d.local", "10.0.0.0/24")); gone || err != nil {
+		if gone, err := card.Set(wanted("d.local", "10.0.0.0/24")); gone || err != nil {
 			t.Error(gone, err)
 		}
 	}

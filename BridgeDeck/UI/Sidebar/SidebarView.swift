@@ -28,6 +28,16 @@ struct SidebarView: View {
                         }
                 }
             }
+            Section(tr("This Mac")) {
+                HStack(spacing: 8) {
+                    Image(systemName: "antenna.radiowaves.left.and.right").foregroundStyle(DeckStyle.accent).frame(width: 26)
+                    Text(tr("Share the VPN")).fontWeight(.medium)
+                    Spacer(minLength: 4)
+                    if appState.sharing.isOn { StatusDot(color: .green).help(tr("Sharing")) }
+                }
+                .padding(.vertical, 3)
+                .tag(AppState.sharePage)
+            }
         }
         .listStyle(.sidebar)
         .toolbar {

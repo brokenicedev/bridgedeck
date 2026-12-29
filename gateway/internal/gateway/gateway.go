@@ -21,6 +21,7 @@ import (
 	"bridgedeck/gateway/internal/link"
 	"bridgedeck/gateway/internal/pairing"
 	"bridgedeck/gateway/internal/state"
+	"bridgedeck/gateway/internal/version"
 	"bridgedeck/gateway/internal/wgbind"
 
 	"golang.zx2c4.com/wireguard/device"
@@ -55,9 +56,11 @@ type State struct {
 
 // Status is served to paired Macs, inside the tunnel, at http://198.18.77.1/status.
 type Status struct {
-	Name  string   `json:"name"`
-	VPN   VPN      `json:"vpn"`
-	Names []string `json:"names,omitempty"` // of the host lists that are on
+	Name     string   `json:"name"`
+	Version  int64    `json:"version,omitempty"`  // of bridgedeck.exe
+	Platform string   `json:"platform,omitempty"` // "mac" when a Mac shares its VPN
+	VPN      VPN      `json:"vpn"`
+	Names    []string `json:"names,omitempty"` // of the host lists that are on
 }
 
 type Options struct {
@@ -67,6 +70,7 @@ type Options struct {
 	Path     string // state file
 	State    State
 	Detector Detector
+	Platform string // for Status
 	Log      func(format string, args ...any)
 	OnPair   func(PairEvent)                                                                                   // optional
 	Dial     func(ctx context.Context, network string, local netip.Addr, dst netip.AddrPort) (net.Conn, error) // tests only
@@ -83,6 +87,7 @@ type PairEvent struct {
 
 type Gateway struct {
 	name     string
+	platform string
 	path     string
 	detect   Detector
 	log      func(string, ...any)
@@ -116,7 +121,7 @@ type pendingCode struct {
 const maxPending = 5
 
 func New(o Options) (*Gateway, error) {
-	g := &Gateway{name: o.Name, path: o.Path, state: o.State, detect: o.Detector, log: o.Log,
+	g := &Gateway{name: o.Name, platform: o.Platform, path: o.Path, state: o.State, detect: o.Detector, log: o.Log,
 		dialer: o.Dial, udpSlots: make(chan struct{}, maxUDPSessions), pending: map[keys.Key]*pendingCode{},
 		choice: chooser{preferred: o.State.VPN}, conns: map[net.Conn]struct{}{}, hosts: merge(o.State.HostLists)}
 	if g.onPair = o.OnPair; g.onPair == nil {
@@ -182,7 +187,7 @@ func (g *Gateway) Run(ctx context.Context) error {
 		if v.SavedName != "" {
 			v.Client = v.SavedName
 		}
-		st := Status{Name: g.name, VPN: v}
+		st := Status{Name: g.name, Version: version.Exe(), Platform: g.platform, VPN: v}
 		for _, h := range g.Hosts() {
 			st.Names = append(st.Names, h.Name)
 		}

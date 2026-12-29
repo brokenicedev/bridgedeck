@@ -33,6 +33,10 @@ struct WelcomeView: View {
             Button { appState.showingPairing = true } label: { Label(tr("Pair a PC"), systemImage: "plus") }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+            Button(tr("Prepare the Windows PC…")) { appState.showingPrepare = true }
+                .buttonStyle(.link)
+            Button(tr("Share this Mac's VPN instead")) { appState.selection = AppState.sharePage }
+                .buttonStyle(.link)
         }
         .padding(.horizontal, 48)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

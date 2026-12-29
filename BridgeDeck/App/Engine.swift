@@ -12,6 +12,8 @@ enum Engine {
         var address: String?
         var reachable: Bool?
         var vpn: Bool?
+        /// This app carries a newer bridgedeck.exe than the PC's.
+        var outdated: Bool?
         var domain: String?
         /// The VPN program in use on the PC.
         var client: String?

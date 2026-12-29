@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"bridgedeck/gateway/internal/client"
+	"bridgedeck/gateway/internal/routes"
 
 	"golang.org/x/net/route"
 	"golang.org/x/sys/unix"
@@ -191,7 +192,7 @@ func OtherRoutes(except string) []netip.Prefix {
 	if i, err := net.InterfaceByName(except); err == nil {
 		own = i.Index
 	}
-	for _, r := range routeTable() {
+	for _, r := range routes.Table() {
 		if r.Index == own || r.Flags&(unix.RTF_HOST|unix.RTF_IFSCOPE|unix.RTF_WASCLONED) != 0 || len(r.Addrs) < 3 {
 			continue
 		}
@@ -240,7 +241,7 @@ func Infrastructure() []netip.Addr {
 
 // routers returns every default router.
 func routers() (out []netip.Addr) {
-	for _, r := range routeTable() {
+	for _, r := range routes.Table() {
 		if r.Flags&unix.RTF_GATEWAY == 0 || len(r.Addrs) < 2 {
 			continue
 		}
@@ -251,21 +252,6 @@ func routers() (out []netip.Addr) {
 		}
 		if ip := netip.AddrFrom4(gw.IP); !slices.Contains(out, ip) {
 			out = append(out, ip)
-		}
-	}
-	return
-}
-
-// routeTable returns the active IPv4 routes.
-func routeTable() (out []*route.RouteMessage) {
-	rib, err := route.FetchRIB(unix.AF_INET, route.RIBTypeRoute, 0)
-	if err != nil {
-		return
-	}
-	msgs, _ := route.ParseRIB(route.RIBTypeRoute, rib)
-	for _, m := range msgs {
-		if r, ok := m.(*route.RouteMessage); ok && r.Flags&unix.RTF_UP != 0 {
-			out = append(out, r)
 		}
 	}
 	return

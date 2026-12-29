@@ -23,6 +23,13 @@ struct PairingSheet: View {
             if asked, let chosen { codeStep(chosen) } else { searchStep }
             if let error { NoticeBanner(tone: .error, message: error) }
             HStack {
+                if !asked {
+                    Button(tr("Prepare the Windows PC…")) {
+                        dismiss()
+                        appState.showingPrepare = true
+                    }
+                    .buttonStyle(.link)
+                }
                 if asked {
                     Button(tr("Back")) { restart() }.disabled(task != nil)
                 }
@@ -33,7 +40,7 @@ struct PairingSheet: View {
                 if asked {
                     Button(tr("Pair"), action: pair)
                         .keyboardShortcut(.defaultAction)
-                        .disabled(code.isEmpty || task != nil)
+                        .disabled(!PairingCode.isComplete(code) || task != nil)
                 }
             }
         }
@@ -102,6 +109,10 @@ struct PairingSheet: View {
                 .focused($codeFocused)
                 .disabled(task != nil)
                 .onAppear { codeFocused = true }
+                .onChange(of: code) { _, new in
+                    let written = PairingCode.format(new)
+                    if written != new { code = written }
+                }
         }
     }
 

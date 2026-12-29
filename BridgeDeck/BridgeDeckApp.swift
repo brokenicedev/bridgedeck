@@ -32,6 +32,7 @@ struct BridgeDeckApp: App {
             CommandGroup(replacing: .newItem) {
                 Button(tr("Pair a PC…")) { appState.showingPairing = true }
                     .keyboardShortcut("n")
+                Button(tr("Prepare the Windows PC…")) { appState.showingPrepare = true }
             }
             CommandMenu(tr("Connection")) { ConnectionMenuItems().environment(appState) }
             DeckHelpCommands(appName: "BridgeDeck")

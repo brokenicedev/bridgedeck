@@ -18,9 +18,13 @@ final class AppState {
     private(set) var connections: [Connection] = []
     var selection: String?
     var showingPairing = false
+    var showingPrepare = false
     var notice: Notice?
     let localNetwork = LocalNetworkPermission()
     let helper = NetworkHelper()
+    let sharing = Sharing()
+    /// Sidebar selection of the page that shares this Mac's VPN.
+    static let sharePage = "share"
 
     /// The connection in use: one at a time, because customers may use the same addresses.
     private(set) var activeID: String?
@@ -29,6 +33,8 @@ final class AppState {
     private(set) var reachable = false
     private(set) var vpnUp = false
     private(set) var vpnClient: String?
+    /// The PC runs an older bridgedeck.exe than the one in this app.
+    private(set) var pcOutdated = false
     /// The network interface is ready; nil while macOS asks for the password.
     @ObservationIgnored private var interfaceUp: Bool?
     /// Customer networks that are also networks of this Mac.
@@ -54,6 +60,14 @@ final class AppState {
         connections = store.load()
         selection = connections.first?.id
         let defaults = UserDefaults.standard
+        #if DEBUG
+        // Tests of the sharing page: -startSharing YES
+        if defaults.bool(forKey: "startSharing") {
+            selection = Self.sharePage
+            startSharing(hours: 1)
+            return
+        }
+        #endif
         if defaults.bool(forKey: Self.connectAtLaunchKey) {
             let last = defaults.string(forKey: Self.lastConnectionKey)
             if let connection = connections.first(where: { $0.id == last }) ?? connections.first {
@@ -113,8 +127,10 @@ final class AppState {
 
     /// The address is needed only once: the engine remembers where the PC answered.
     func connect(_ id: String, address: String = "") {
+        if sharing.isOn, !RoleChange.confirmConnecting(to: connection(id)?.name ?? "", macs: sharing.state?.macs.count ?? 0) { return }
         enqueue { [self] in
             await stop()
+            await sharing.stop()
             start(id, address: address)
         }
     }
@@ -125,6 +141,19 @@ final class AppState {
         } catch {
             notice = Notice(tone: .error, message: tr("macOS did not accept the request: {1}", error.localizedDescription))
         }
+    }
+
+    /// One role at a time: a Mac that lends its VPN does not use another's.
+    func startSharing(hours: Int) {
+        if let active, !RoleChange.confirmSharing(insteadOf: active.name) { return }
+        enqueue { [self] in
+            await stop()
+            sharing.start(file: store.shareFile, hours: hours)
+        }
+    }
+
+    func stopSharing() {
+        enqueue { [self] in await sharing.stop() }
     }
 
     func disconnect() {
@@ -185,6 +214,7 @@ final class AppState {
         activeID = nil
         status = .off
         vpnClient = nil
+        pcOutdated = false
         (linked, reachable, vpnUp, interfaceUp, conflicts) = (false, false, false, nil, [])
         if unexpected {
             let message = Engine.explain(failure)
@@ -211,6 +241,7 @@ final class AppState {
             reachable = event.reachable ?? false
             vpnUp = event.vpn ?? false
             vpnClient = event.client
+            if reachable { pcOutdated = event.outdated ?? false }
             conflicts = event.conflicts ?? []
             if let id = activeID, let index = connections.firstIndex(where: { $0.id == id }) {
                 connections[index].networks = event.networks ?? []

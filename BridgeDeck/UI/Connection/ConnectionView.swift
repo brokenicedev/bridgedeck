@@ -23,6 +23,13 @@ struct ConnectionView: View {
                     AddressField(address: $address, action: tr("Try")) { appState.connect(connection.id, address: address) }
                 }
                 if isActive { HelperNotice() }
+                if isActive, appState.pcOutdated {
+                    VStack(alignment: .leading, spacing: DeckMetrics.spacingM) {
+                        NoticeBanner(tone: .warning, message: tr("The PC runs an older bridgedeck.exe. Update it so that everything keeps working together."))
+                        Button(tr("Update the Windows PC…")) { appState.showingPrepare = true }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
                 tiles
                 names
                 networks

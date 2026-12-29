@@ -28,6 +28,9 @@ struct ConnectionStore {
         return URL.applicationSupportDirectory.appending(path: "BridgeDeck")
     }
 
+    /// State of the sharing, outside the folder of the customers.
+    var shareFile: URL { folder.deletingLastPathComponent().appending(path: "share.json") }
+
     func file(_ id: String) -> URL { folder.appending(path: id + ".json") }
 
     private struct Saved: Decodable {

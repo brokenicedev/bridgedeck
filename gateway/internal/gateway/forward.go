@@ -65,6 +65,7 @@ func (g *Gateway) dial(network string, src netip.Addr, dst netip.AddrPort) (net.
 func systemDial(ctx context.Context, network string, local netip.Addr, dst netip.AddrPort) (net.Conn, error) {
 	var d net.Dialer
 	if local.IsValid() {
+		d.Control = bindTo(local)
 		if network == "tcp" {
 			d.LocalAddr = net.TCPAddrFromAddrPort(netip.AddrPortFrom(local, 0))
 		} else {

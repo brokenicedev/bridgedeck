@@ -16,7 +16,9 @@ struct MainWindowView: View {
                 .themedToolbar()
         } detail: {
             Group {
-                if let connection = appState.selected {
+                if appState.selection == AppState.sharePage {
+                    ShareView()
+                } else if let connection = appState.selected {
                     ConnectionView(connection: connection).id(connection.id)
                 } else {
                     WelcomeView()
@@ -30,6 +32,7 @@ struct MainWindowView: View {
         .id(appState.language)
         .frame(minWidth: 820, minHeight: 560)
         .sheet(isPresented: $appState.showingPairing) { PairingSheet() }
+        .sheet(isPresented: $appState.showingPrepare) { PrepareWindowsSheet() }
         .task { await appState.localNetwork.watch() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await appState.localNetwork.watch() }

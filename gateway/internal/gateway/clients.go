@@ -14,6 +14,9 @@ type Client struct {
 // WindowsVPN is the client built into Windows.
 const WindowsVPN = "windows"
 
+// OtherVPN is a VPN of an unknown program.
+const OtherVPN = "custom"
+
 // Clients lists the known programs. The first that matches wins, so generic
 // adapters (TAP, Wintun), which several programs share, come after the others.
 var Clients = []Client{

@@ -25,6 +25,7 @@ import (
 	"bridgedeck/gateway/internal/keys"
 	"bridgedeck/gateway/internal/netcard"
 	"bridgedeck/gateway/internal/state"
+	"bridgedeck/gateway/internal/version"
 )
 
 // event is one line of the -json output.
@@ -36,6 +37,7 @@ type event struct {
 	Address   string         `json:"address,omitempty"`
 	Reachable bool           `json:"reachable,omitempty"`
 	VPN       bool           `json:"vpn,omitempty"`
+	Outdated  bool           `json:"outdated,omitempty"` // the app carries a newer bridgedeck.exe
 	Names     []string       `json:"names,omitempty"`
 	Client    string         `json:"client,omitempty"` // VPN program on the PC
 	Domain    string         `json:"domain,omitempty"`
@@ -70,11 +72,14 @@ func main() {
 	path := flag.String("state", state.DefaultPath("client.json"), "file di configurazione")
 	socks := flag.String("socks", "127.0.0.1:1080", "indirizzo locale del proxy SOCKS5; vuoto: nessun proxy")
 	address := flag.String("address", "", "indirizzo o nome del PC, se non compare da solo")
+	port := flag.Int("porta", 0, "condividi: porta a cui si collegano i Mac")
+	remember := flag.Bool("ricorda", false, "condividi: i Mac associati l'ultima volta restano associati")
+	testNets := flag.String("test-networks", "", "condividi: reti fisse al posto della VPN, solo per prove")
 	helper := flag.Bool("aiutante", false, "la scheda di rete la crea l'aiutante dell'app; la password solo se non risponde")
 	tunPrompt := flag.String("tun", "", "crea la scheda di rete per tutti i programmi; il testo spiega la richiesta della password")
 	flag.BoolVar(&jsonMode, "json", false, "eventi JSON, per l'app")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Uso:\n  bridgeclient cerca              elenca i PC sulla rete\n  bridgeclient trova INDIRIZZO    chiede chi è il PC a quell'indirizzo\n  bridgeclient chiedi CHIAVE      fa mostrare un codice al PC\n  bridgeclient associa CHIAVE CODICE\n  bridgeclient connetti\nOpzioni, prima del comando:")
+		fmt.Fprintln(os.Stderr, "Uso:\n  bridgeclient cerca              elenca i PC sulla rete\n  bridgeclient trova INDIRIZZO    chiede chi è il PC a quell'indirizzo\n  bridgeclient chiedi CHIAVE      fa mostrare un codice al PC\n  bridgeclient associa CHIAVE CODICE\n  bridgeclient connetti\n  bridgeclient condividi [NOME]    condivide la VPN di questo Mac\nOpzioni, prima del comando:")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -90,6 +95,11 @@ func main() {
 	defer stop()
 	if jsonMode {
 		go stopWithParent(stop)
+	}
+
+	if flag.Arg(0) == "condividi" && flag.NArg() <= 2 {
+		share(ctx, *path, flag.Arg(1), *testNets, *port, *remember)
+		return
 	}
 
 	var st client.State
@@ -221,6 +231,7 @@ func connect(ctx context.Context, path, socks, tunPrompt string, helper bool, st
 		e := event{Event: "status", Gateway: next.Name, Domain: next.Domain, Networks: next.Networks, Names: next.Names, Conflicts: client.Conflicts(next.Networks)}
 		text := "PC non raggiungibile"
 		if err == nil {
+			e.Outdated = s.Platform == "" && s.Version < version.Exe()
 			e.Reachable, e.VPN, e.Client = true, s.VPN.Connected, s.VPN.Client
 			text = fmt.Sprintf("collegato a %s, ma la VPN del cliente è disconnessa", s.Name)
 			if e.VPN {
